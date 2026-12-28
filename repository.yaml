@@ -1,0 +1,4 @@
+# Dépôt d'applications Home Assistant : permet d'ajouter l'adresse de ce projet dans Paramètres > Applications > Boutique > Dépôts.
+# L'application elle-même est dans homeassistant/. Sans effet sur l'installation du Raspberry Pi.
+name: Flight display
+url: https://github.com/arcalulu/flightdisplay

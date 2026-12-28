@@ -1,0 +1,7 @@
+# Bibliothèques de l'application Home Assistant (versions figées : chaque installation est identique)
+requests==2.34.2
+FlightRadarAPI==1.7.1
+curl-cffi==0.17.1
+Pillow==13.0.0
+paho-mqtt==2.2.0
+websocket-client==1.9.2

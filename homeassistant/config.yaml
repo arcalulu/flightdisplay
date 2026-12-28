@@ -1,0 +1,26 @@
+name: Flight display
+# Même numéro que la version de Flight display : l'étiquette vX.Y.Z du dépôt donne le code à installer (voir Dockerfile).
+# Un correctif propre à cette application peut ajouter un suffixe : 1.10.0-1 utilise toujours l'étiquette v1.10.0.
+version: "1.10.0"
+slug: flightdisplay
+description: Les avions qui passent au-dessus de chez vous, en direct sur un plan
+url: https://github.com/arcalulu/flightdisplay
+arch:
+  - amd64
+  - aarch64
+init: true
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:airplane
+panel_title: Flight display
+# Le plan est visible par tous les utilisateurs de Home Assistant ; l'administration vérifie elle-même que l'utilisateur est administrateur
+panel_admin: false
+# Sert à lire la langue et la liste des administrateurs
+homeassistant_api: true
+watchdog: tcp://[HOST]:[PORT:8099]
+# Les photos en cache se retéléchargent toutes seules : inutile de les sauvegarder
+backup_exclude:
+  - "*/cache/*.jpg"
+  - "*/cache/mapprev/*"

@@ -30,3 +30,6 @@ Thumbs.db
 
 # classement manuel des avions (webadmin) : donnees personnelles
 aircraft_manual.json
+
+# copie du code pour un essai local de l application Home Assistant
+homeassistant/app/

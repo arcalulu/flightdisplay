@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 import i18n
 import mapstyle
 import sources
+import webadmin_ha
 import webadmin_mqtt
 import webadmin_update
 from i18n import tr
@@ -17,6 +18,10 @@ from i18n import tr
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOOT_ID = str(int(time.time()))
 INI_PATH = os.environ.get("WEBADMIN_INI") or os.path.join(HERE, "config.ini")
+HA = webadmin_ha.HA  # application Home Assistant (voir webadmin_ha.py) ; toujours faux sur un Raspberry Pi
+if HA:
+    INI_PATH = os.path.join(webadmin_ha.DATA, "config.ini")
+    webadmin_ha.prepare(INI_PATH)
 # Sections de config.ini gérées par webadmin ; toutes les autres appartiennent au programme d'affichage.
 WEB_SECS = ("server", "app", "screen", "build", "mqtt", "update", "schedule", "storage")
 
@@ -114,6 +119,15 @@ class Settings:
             self.STORAGE_WARN = max(50, min(99, ini.getint("storage", "warn_percent", fallback=90)))
         except ValueError:
             self.STORAGE_WARN = 90
+        self.CODE_DIR = self.APP_DIR  # fichiers fournis avec le logiciel (dossier defaults/)
+        if HA:  # le conteneur fixe tout cela : une configuration reprise d'un Raspberry Pi ne doit rien y changer
+            self.HOST, self.PORT, self.PASSWORD = "0.0.0.0", webadmin_ha.PORT, ""
+            self.APP_DIR, self.CODE_DIR, self.PYTHON = webadmin_ha.DATA, HERE, sys.executable
+            self.RUNTIME = os.path.join(self.APP_DIR, "cache", "runtime.json")
+            self.TYPES_FILE = os.path.join(self.APP_DIR, "types_extra.txt")
+            self.BUILD_SCRIPT = os.path.join(HERE, "build_map_vector.py")
+            self.SCREEN_FLAG, self.BUILD_STOP_DISPLAY, self.SCHEDULE_ENABLED = "", False, False
+            self.UPDATE_AUTO = self.UPDATE_AUTO_INSTALL = False
         week = [False] * 10080  # une case par minute de la semaine (lundi 00:00 = 0)
         for i, (k, _) in enumerate(SCHED_DAYS):
             try:
@@ -443,17 +457,19 @@ RETIRED = {("sources", "airplaneslive_enabled"), ("display", "plane_color_airpla
 
 def get_settings():
     state = {f: parse(read_lines(path_of(f)))[0] for f in ("config", "web")}
-    cats = {cid: dict(id=cid, title=tr(t), menu=m, groups=collections.OrderedDict(), note=tr(CAT_NOTES.get(cid, "")))
+    cats = {cid: dict(id=cid, title=tr(t), menu=m, groups=collections.OrderedDict(), note=tr(webadmin_ha.text(CAT_NOTES.get(cid, ""))))
             for cid, t, m in CATS}
     for p in PARAMS:
+        if webadmin_ha.hidden(p):
+            continue
         if p["key"] == "fullscreen" and is_pi():
             continue  # sur un Raspberry Pi, l'affichage est toujours en plein ecran
         if p["key"] == "max_aircraft" and is_zero():  # Pi Zero : plafond de l'historique
             p = dict(p, default=aircraft_types.HISTORY_ZERO_DEFAULT, help=HELP_HIST_ZERO)
         cur = state[p["file"]].get((p["sec"], p["key"]))
         raw = cur["value"] if cur else fmt_default(p["default"])
-        out = dict(id=f'{p["file"]}:{p["sec"]}.{p["key"]}', cat=p["cat"], key=p["key"], type=p["type"], label=tr(p["label"]),
-                   help=tr(p["help"]), options=p.get("options"), labels=p.get("labels"), needs_map=bool(p.get("needs_map")), apply=p["apply"],
+        out = dict(id=f'{p["file"]}:{p["sec"]}.{p["key"]}', cat=p["cat"], key=p["key"], type=p["type"], label=tr(webadmin_ha.text(p["label"])),
+                   help=tr(webadmin_ha.text(p["help"])), options=p.get("options"), labels=p.get("labels"), needs_map=bool(p.get("needs_map")), apply=p["apply"],
                    default=fmt_default(p["default"]), present=cur is not None, min=p.get("min"), max=p.get("max"), step=p.get("step"), ui=p.get("ui"), unit=p.get("unit"),
                    editor=bool(p.get("editor")), secret=p["type"] == "secret", set=bool(cur and cur["value"]), value="" if p["type"] == "secret" else raw)
         cats[p["cat"]]["groups"].setdefault(p["group"], []).append(out)
@@ -476,7 +492,8 @@ def get_settings():
     cats["mapstyle"].update(kind="mapstyle", presets={k: dict(label=tr(v["label"]), colors=v["colors"]) for k, v in mapstyle.PRESETS.items()},
                             color_labels={k: tr(v) for k, v in mapstyle.COLOR_LABELS.items()}, color_keys=mapstyle.COLOR_KEYS,
                             layers=[dict(id=k, label=tr(v[1])) for k, v in mapstyle.LAYERS.items()], city_kinds=mapstyle.CITY_KINDS)
-    cats["schedule"]["kind"] = "schedule"
+    if not HA:
+        cats["schedule"]["kind"] = "schedule"
     cats["sources"]["kind"] = "sources"
     cats["storage"]["kind"] = "storage"
     menu = []
@@ -742,6 +759,12 @@ def restore_from_backup(blob):
             old = cur.get((sec, key))
             if old and old["value"]:
                 cfg = _set_in_text(cfg, sec, key, old["value"])
+    mqtt_off = False
+    if HA and manifest.get("host") != socket.gethostname():  # reprise d'une autre installation : tant qu'elle tourne, deux programmes publieraient sur les memes sujets MQTT
+        probe = configparser.ConfigParser(interpolation=None, strict=False)
+        probe.read_string(cfg)
+        if probe.get("mqtt", "enabled", fallback="false").strip().lower() == "true":
+            cfg, mqtt_off = _set_in_text(cfg, "mqtt", "enabled", "false"), True
     lang_before = S.LANG
     done = ["config.ini"]
     with file_lock:
@@ -769,7 +792,7 @@ def restore_from_backup(blob):
     S.reload()
     MQTT.restart(S.ini)
     SCHED["align"] = True
-    return dict(restored=done, restart_app=True, restart_web=(S.HOST, S.PORT) != BOUND, port=S.PORT, lang_changed=S.LANG != lang_before)
+    return dict(restored=done, restart_app=True, restart_web=(S.HOST, S.PORT) != BOUND, port=S.PORT, lang_changed=S.LANG != lang_before, mqtt_off=mqtt_off)
 
 
 # ---------------------------------------------------------------- types d'avion
@@ -1476,7 +1499,16 @@ def run(cmd, timeout=30):
         return False, "délai dépassé"
 
 
+def svc_action(act):
+    """start, stop, restart du programme d'affichage (service systemd, ou processus fils dans Home Assistant) : (reussi, message)."""
+    if HA:
+        return webadmin_ha.ENGINE.action(act)
+    return run(S.SUDO + [S.SYSTEMCTL, act, S.SERVICE])
+
+
 def svc_state():
+    if HA:
+        return webadmin_ha.ENGINE.state()
     ok, out = run([S.SYSTEMCTL, "is-active", S.SERVICE], 5)
     return out.splitlines()[0] if out else "inconnu"
 
@@ -1624,10 +1656,10 @@ def build_worker(stop_display):
     try:
         if stop_display and svc_state() == "active":
             log("Arrêt de l'affichage pendant la construction...")
-            stopped, out = run(S.SUDO + [S.SYSTEMCTL, "stop", S.SERVICE])
+            stopped, out = svc_action("stop")
             log(out or ("ok" if stopped else "échec de l'arrêt"))
         log("$ " + os.path.basename(S.PYTHON) + " -u " + S.BUILD_SCRIPT)
-        for extra in ([], ["--web"]):  # la carte de l'ecran, puis celle de l'ecran web (si sa resolution est differente)
+        for extra in ([[]] if HA else [[], ["--web"]]):  # la carte de l'ecran, puis celle de l'ecran web (si sa resolution est differente)
             if extra:
                 log("$ " + os.path.basename(S.PYTHON) + " -u " + S.BUILD_SCRIPT + " --web")
             p = subprocess.Popen([S.PYTHON, "-u", S.BUILD_SCRIPT] + extra, cwd=S.APP_DIR, stdout=subprocess.PIPE,
@@ -1647,7 +1679,7 @@ def build_worker(stop_display):
         try:
             if stopped or rc == 0:
                 log("Relance de l'affichage...")
-                ok, out = run(S.SUDO + [S.SYSTEMCTL, "restart", S.SERVICE])
+                ok, out = svc_action("restart")
                 log(out or ("ok" if ok else "échec du redémarrage"))
         finally:
             b["proc"] = None
@@ -1775,6 +1807,8 @@ def start_mapprev(body):
 
 
 def journal(lines):
+    if HA:
+        return webadmin_ha.ENGINE.journal(lines) or tr("journal indisponible")
     ok, out = run([S.JOURNALCTL, "-u", S.SERVICE, "-n", str(lines), "--no-pager", "-o", "short-iso", "-q"], 15)
     if not ok and not out:
         out = tr("journal indisponible")
@@ -1782,6 +1816,8 @@ def journal(lines):
 
 
 def self_restart():
+    if HA:
+        webadmin_ha.ENGINE.stop()  # sinon le programme de suivi resterait orphelin
     try:
         MQTT.stop()
     except Exception:
@@ -1858,7 +1894,7 @@ def now_info():
     return dict(epoch=t, offset=(lt.tm_gmtoff or 0) // 60, tz=lt.tm_zone or "")
 
 
-UPD = webadmin_update.Updater(S, svc_state, screen_off, lambda: build["running"], self_restart)
+UPD = webadmin_ha.Updater() if HA else webadmin_update.Updater(S, svc_state, screen_off, lambda: build["running"], self_restart)
 MQTT = webadmin_mqtt.Bridge(dict(sysinfo=sysinfo, sound_state=sound_state, sound_update=sound_update,
                                  screen_off=screen_off, screen=screen_cmd, live=live_info, disk=disk_info,
                                  cpu=lambda: cpu["pct"], service_active=lambda: svc_state() == "active"))
@@ -1873,7 +1909,8 @@ def page_bytes():
     key = (S.LANG, tab.get("lang"), len(tab.get("strings") or ()))
     v = _page_cache.get("v")
     if not v or v[0] != key:
-        data = PAGE.replace("__I18N__", json.dumps(tab, ensure_ascii=False).replace("</", "<\\/")).replace('<html lang="fr">', '<html lang="%s">' % S.LANG).encode("utf-8")
+        html = webadmin_ha.page(PAGE).replace("<body>", '<body class="ha">') if HA else PAGE
+        data = html.replace("__HA__", json.dumps(dict(version=webadmin_ha.VERSION)) if HA else "null").replace("__I18N__", json.dumps(tab, ensure_ascii=False).replace("</", "<\\/")).replace('<html lang="fr">', '<html lang="%s">' % S.LANG).encode("utf-8")
         v = _page_cache["v"] = (key, data, gzip.compress(data, 9))
     return v[1], v[2]
 
@@ -1961,7 +1998,7 @@ class Handler(BaseHTTPRequestHandler):
                 s["boot"] = BOOT_ID
                 lv = live_info()
                 s["paused"] = bool(lv and lv.get("paused"))
-                s["helper_old"] = screen_helper_version() is not None and screen_helper_version() < 2
+                s["helper_old"] = not HA and screen_helper_version() is not None and screen_helper_version() < 2
                 s["sources"] = lv.get("sources") if lv else None
                 self.send_json(s)
             elif u.path == "/api/live":  # avions affiches en ce moment sur la carte (onglet Direct d'Avions vus)
@@ -2029,7 +2066,7 @@ class Handler(BaseHTTPRequestHandler):
                 if tid not in mapstyle.PRESETS:
                     return self.send_json({"error": "thème inconnu"}, 404)
                 try:
-                    with open(os.path.join(S.APP_DIR, "defaults", "themes", tid + ".png"), "rb") as fh:
+                    with open(os.path.join(S.CODE_DIR, "defaults", "themes", tid + ".png"), "rb") as fh:
                         data = fh.read()
                 except OSError:
                     return self.send_json({"error": "image introuvable"}, 404)
@@ -2106,6 +2143,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "requête trop grande"}, 413)
             body = json.loads(self.rfile.read(n) or b"{}")
             act = str(body.get("action", ""))
+            if HA and path in ("/api/screen", "/api/power", "/api/webscreen"):
+                raise ValueError("fonction du Raspberry Pi, sans objet dans Home Assistant")
             if path == "/api/settings":
                 res = apply_settings(body.get("changes") or {})
                 if any(str(k).startswith("web:storage.") for k in res.get("changed", [])):
@@ -2120,7 +2159,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/service":
                 if act not in ("start", "stop", "restart"):
                     raise ValueError("action invalide")
-                ok, out = run(S.SUDO + [S.SYSTEMCTL, act, S.SERVICE])
+                ok, out = svc_action(act)
                 if not ok:
                     return self.send_json({"error": out or "échec"}, 500)
                 return self.send_json(dict(ok=True, message={"start": "Programme démarré", "stop": "Programme arrêté",
@@ -2245,6 +2284,9 @@ PAGE = r"""<!doctype html>
 html,body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 header{position:sticky;top:0;z-index:7;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
 header h1{margin:0;font-size:18px}
+/* Home Assistant : lien de retour au plan, et rien de ce qui concerne le Raspberry Pi */
+header .plan{display:none;flex:none;color:var(--txt);text-decoration:none;background:#1b2431;border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:15px}
+.ha header .plan{display:block}.ha header{justify-content:flex-start}.ha header .hr{margin-left:auto}.ha .pi{display:none!important}.haonly{display:none}.ha .haonly{display:block}
 .chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .chip{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mut)}
 .chip.ok{color:var(--ok);border-color:#1f4d2b}.chip.bad{color:var(--bad);border-color:#5c1f1c}.chip.warn{color:var(--warn);border-color:#5a4410}
@@ -2542,12 +2584,12 @@ pre .e{color:#ff8a84}pre .w{color:#e3b341}pre .m{color:var(--mut)}
 </style>
 </head>
 <body>
-<header><h1>Flight display</h1><div class="hr"><div class="chips" id="chips"></div><a href="#" class="crl" onclick="go('credits');return false">Crédits</a></div></header>
+<header><a class="plan" href="../">‹ Plan</a><h1>Flight display</h1><div class="hr"><div class="chips" id="chips"></div><a href="#" class="crl" onclick="go('credits');return false">Crédits</a></div></header>
 <nav id="nav">
   <button data-t="home" class="on" onclick="go('home')">Pilotage</button>
   <button data-t="hist" onclick="go('hist')">Avions vus</button>
   <button data-t="cfg" onclick="go('cfg')">Réglages</button>
-  <button data-t="upd" id="navUpd" onclick="go('upd')">Mises à jour</button>
+  <button data-t="upd" id="navUpd" class="pi" onclick="go('upd')">Mises à jour</button>
 </nav>
 <main>
 <section class="tab on" id="t-home">
@@ -2558,7 +2600,11 @@ pre .e{color:#ff8a84}pre .w{color:#e3b341}pre .m{color:var(--mut)}
       <h2 class="t">Commandes</h2>
       <div class="list" id="ctl"></div>
     </div>
-    <div>
+    <div class="haonly">
+      <h2 class="t">Home Assistant</h2>
+      <div class="list"><div class="li"><div class="lt"><b id="haVer"></b><small>Les mises à jour se font dans Home Assistant : Paramètres, Applications, Flight display.</small></div></div></div>
+    </div>
+    <div class="pi">
       <h2 class="t">Écran</h2>
       <div class="list" id="ctlScreen"></div>
       <h2 class="t">Raspberry Pi</h2>
@@ -2583,7 +2629,7 @@ pre .e{color:#ff8a84}pre .w{color:#e3b341}pre .m{color:var(--mut)}
 
 <div id="mapHolder" style="display:none"><div id="mapBuild">
   <div class="list">
-    <div class="li"><div class="lt"><b>Arrêter l'affichage pendant la construction</b><small>Libère la mémoire du Pi Zero.</small></div><label class="tg"><input type="checkbox" id="stopDisp"><span></span></label></div>
+    <div class="li pi"><div class="lt"><b>Arrêter l'affichage pendant la construction</b><small>Libère la mémoire du Pi Zero.</small></div><label class="tg"><input type="checkbox" id="stopDisp"><span></span></label></div>
     <div class="li stack"><div class="btns"><button class="b p" id="buildBtn" onclick="startBuild()">Reconstruire la carte</button><button class="b d" id="cancelBtn" onclick="cancelBuild()" style="display:none">Annuler</button></div></div>
   </div>
   <div class="chips" style="margin:0 0 8px;justify-content:flex-start"><span class="chip" id="buildState">inactif</span></div>
@@ -2656,7 +2702,7 @@ pre .e{color:#ff8a84}pre .w{color:#e3b341}pre .m{color:var(--mut)}
 <script>
 /* ---------- Traductions ----------
    Le français est la langue source : les textes sont les clés. Une clé peut contenir {0}, {1}... (modèle). */
-const I18N = __I18N__;
+const I18N = __I18N__, HA = __HA__;  // HA : null sur un Raspberry Pi, {version} dans l'application Home Assistant
 const TL_ON = I18N.lang !== 'fr' && Object.keys(I18N.strings).length > 0, TPL = [], tcache = new Map();
 const hasKey = k => Object.prototype.hasOwnProperty.call(I18N.strings, k);
 for (const k in I18N.strings) if (/\{\d+\}/.test(k)) {
@@ -2730,7 +2776,7 @@ async function offTick() {
   offBusy = true; offDraw();
   try {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
-    const r = await fetch('/api/status', {cache: 'no-store', signal: ctl.signal}); clearTimeout(t);
+    const r = await fetch('api/status', {cache: 'no-store', signal: ctl.signal}); clearTimeout(t);
     if (!r.ok && r.status !== 401) throw 0;
     const d = await r.json().catch(() => ({}));
     comeBack(d.boot);
@@ -2797,10 +2843,10 @@ function buildHome() {
   w.append(vol, vl, tb); v.r.append(w); rows.vol = {vol, vl}; rows.test = tb; box.append(v.r);
   vol.addEventListener('input', () => {
     volDrag = true; vl.textContent = vol.value + ' %';
-    if (!volTimer) volTimer = setTimeout(async () => { volTimer = null; try { await api('/api/sound', {volume: vol.value / 100}); } catch (e) { toast(e.message, true); } }, 200);
+    if (!volTimer) volTimer = setTimeout(async () => { volTimer = null; try { await api('api/sound', {volume: vol.value / 100}); } catch (e) { toast(e.message, true); } }, 200);
   });
-  vol.addEventListener('change', async () => { try { await api('/api/sound', {volume: vol.value / 100}); } catch (e) { toast(e.message, true); } volDrag = false; pollStatus(); });
-  tb.onclick = async () => { try { await api('/api/sound', {test: true}); toast('Son de test envoyé'); } catch (e) { toast(e.message, true); } };
+  vol.addEventListener('change', async () => { try { await api('api/sound', {volume: vol.value / 100}); } catch (e) { toast(e.message, true); } volDrag = false; pollStatus(); });
+  tb.onclick = async () => { try { await api('api/sound', {test: true}); toast('Son de test envoyé'); } catch (e) { toast(e.message, true); } };
 }
 async function busy(inp, fn) {
   inp.disabled = true;
@@ -2808,26 +2854,26 @@ async function busy(inp, fn) {
 }
 function onProg(on, inp) {
   busy(inp, async () => {
-    const r = await api('/api/service', {action: on ? 'start' : 'stop'});
+    const r = await api('api/service', {action: on ? 'start' : 'stop'});
     toast(r.message);
   });
 }
 function onScreen(on, inp) {
-  busy(inp, async () => { const r = await api('/api/screen', {action: on ? 'on' : 'off'}); toast(r.message); });
+  busy(inp, async () => { const r = await api('api/screen', {action: on ? 'on' : 'off'}); toast(r.message); });
 }
 function onWebScreen(on, inp) {
-  busy(inp, async () => { await api('/api/webscreen', {enabled: on}); toast(on ? 'Écran web activé' : 'Écran web coupé'); });
+  busy(inp, async () => { await api('api/webscreen', {enabled: on}); toast(on ? 'Écran web activé' : 'Écran web coupé'); });
 }
 function onSound(on, inp) {
-  busy(inp, async () => { await api('/api/sound', {muted: !on}); toast(on ? 'Son réactivé' : 'Son coupé'); });
+  busy(inp, async () => { await api('api/sound', {muted: !on}); toast(on ? 'Son réactivé' : 'Son coupé'); });
 }
 async function svc(action) {
-  try { const r = await api('/api/service', {action}); toast(r.message); setTimeout(pollStatus, 1500); } catch (e) { toast(e.message, true); }
+  try { const r = await api('api/service', {action}); toast(r.message); setTimeout(pollStatus, 1500); } catch (e) { toast(e.message, true); }
 }
 async function power(action) {
   const t = action === 'reboot' ? 'Redémarrer le Raspberry Pi ?' : "Éteindre le Raspberry Pi ? Il faudra le rebrancher pour le rallumer.";
   if (!confirm(t)) return;
-  try { const r = await api('/api/power', {action}); toast(r.message); } catch (e) { toast(e.message, true); }
+  try { const r = await api('api/power', {action}); toast(r.message); } catch (e) { toast(e.message, true); }
 }
 function chip(text, cls) { return el('span', 'chip ' + (cls || ''), text); }
 function tile(label, value, cls, sub) {
@@ -2847,7 +2893,7 @@ function ringTile(label, pct, cls, text, detail, tip) {
 }
 async function pollStatus() {
   try {
-    const s = await api('/api/status'); lastSt = s; bootId = s.boot || bootId;
+    const s = await api('api/status'); lastSt = s; bootId = s.boot || bootId;
     if (cur === 'cfg' && curCat === 'sources' && SET) paintSrc();
     const c = el('div');
     if (s.muted) c.append(chip('son coupé', 'warn'));
@@ -2865,16 +2911,18 @@ async function pollStatus() {
     $('#helperWarn').style.display = s.helper_old ? 'block' : 'none';
     lastStAt = performance.now();
     const t = $('#tiles'); t.innerHTML = '';
-    t.append(tile('Programme', s.service === 'active' ? 'actif' : s.service, s.service === 'active' ? 'ok' : 'bad', s.paused ? tl('image en pause (écran en veille)') : (s.fps !== null && s.fps !== undefined ? s.fps.toFixed(1) + ' / ' + s.fps_target + ' fps' : '')));
-    t.append(tile('Écran', s.screen_off ? 'en veille' : 'allumé', s.screen_off ? 'warn' : ''));
+    t.append(tile('Programme', s.service === 'active' ? 'actif' : s.service, s.service === 'active' ? 'ok' : 'bad', HA ? '' : s.paused ? tl('image en pause (écran en veille)') : (s.fps !== null && s.fps !== undefined ? s.fps.toFixed(1) + ' / ' + s.fps_target + ' fps' : '')));
+    if (!HA) t.append(tile('Écran', s.screen_off ? 'en veille' : 'allumé', s.screen_off ? 'warn' : ''));
     const ml = {connecte: ['connecté', 'ok'], deconnecte: ['déconnecté', 'bad'], off: ['désactivé', ''], 'paho manquant': ['paho manquant', 'bad'], 'host manquant': ['serveur manquant', 'warn']};
     const mq = ml[s.mqtt] || [String(s.mqtt).startsWith('refuse') ? 'refusé' : s.mqtt, 'bad'];
     t.append(tile('MQTT', mq[0], mq[1]));
     { const c = tile('Temps', '--:--:--', '', ''); c.querySelector('b').id = 'clk'; const i = el('i'); i.id = 'clkd'; const u = el('i', null, _t('Allumé depuis {0}', fmtUp(s.uptime)) + (s.host ? ' · ' + s.host : '')); c.append(i, u); t.append(c); tickClock(); }
     {
+      if (!HA || s.temp !== null) {
       const L = s.temp_limits || {soft: 80, hard: 85, model: ''}, tp = s.temp, tcls = tp === null ? '' : (tp >= L.soft ? 'bad' : (tp >= L.soft - 10 ? 'warn' : ''));
       t.append(ringTile('Température', tp === null ? 0 : tp / L.hard * 100, tcls, tp === null ? '-' : Math.round(tp) + ' °C', _t('Ralentit dès {0} °C', L.soft),
         (L.model ? L.model + ' : ' : '') + _t('ralentissement dès {0} °C, limite {1} °C', L.soft, L.hard)));
+      }
       t.append(ringTile('Utilisation CPU', s.cpu || 0, s.cpu > 95 ? 'bad' : (s.cpu > 85 ? 'warn' : ''), s.cpu !== null ? Math.round(s.cpu) + ' %' : '-', _t('Charge : {0} / {1}', s.load[0].toFixed(2), s.load[1].toFixed(2))));
       let mp = 0, mt = '-', mcls = '', md = '';
       if (s.mem_total) {
@@ -3079,16 +3127,16 @@ function renderCatBase() {
   }
   if (cat.id === 'mqtt') {
     const st = lastSt ? lastSt.mqtt : 'off', h = el('div', 'tools'); const c = chip('État : ' + (st === 'off' ? 'désactivé' : st), st === 'connecte' ? 'ok' : (st === 'off' ? '' : 'bad')); c.style.flex = 'none';
-    const b = el('button', 'b s', 'Reconnecter / republier'); b.style.flex = 'none'; b.onclick = async () => { try { await api('/api/mqtt/reconnect', {}); toast('Reconnexion demandée'); setTimeout(pollStatus, 2000); } catch (e) { toast(e.message, true); } };
+    const b = el('button', 'b s', 'Reconnecter / republier'); b.style.flex = 'none'; b.onclick = async () => { try { await api('api/mqtt/reconnect', {}); toast('Reconnexion demandée'); setTimeout(pollStatus, 2000); } catch (e) { toast(e.message, true); } };
     h.append(c, b); box.append(h);
   }
   if (cat.note) box.append(el('p', 'note', cat.note));
   if (cat.id === 'server') { const w = el('div', 'hint', "Aucun mot de passe n'est défini : toute personne du réseau local peut piloter le Raspberry Pi. Définissez-en un ci-dessous."); w.id = 'authWarn'; w.style.display = (lastSt && !lastSt.auth) ? 'block' : 'none'; box.append(w); }  
   let only = null;
   if (cat.id === 'position') {  // deux onglets : la carte de l'écran du Pi, et celle de l'écran web (autre résolution possible)
-    const isWeb = g => g.params.some(p => p.id.startsWith('config:webscreen.')), tab = fieldTab.position || 'screen', tabs = el('div', 'seg'); tabs.style.margin = '4px 0 12px';
+    const isWeb = g => g.params.some(p => p.id.startsWith('config:webscreen.')), tab = HA ? 'screen' : fieldTab.position || 'screen', tabs = el('div', 'seg'); tabs.style.margin = '4px 0 12px';
     for (const [v, t] of [['screen', 'Écran'], ['web', 'Écran web']]) { const b = el('button', tab === v ? 'on' : '', t); b.onclick = () => { fieldTab.position = v; renderCat(); }; tabs.append(b); }
-    box.insertBefore(tabs, box.children[1] || null);
+    if (!HA) box.insertBefore(tabs, box.children[1] || null);
     if (tab === 'web') {
       box.append(el('p', 'note', "Résolution de la carte affichée par l'écran web (page « Écran web » de Pilotage). Elle peut avoir une taille et un ratio différents de ceux de l'écran du Pi : la zone couverte reste le rayon de la carte, mesuré sur la hauteur. 0 : la même que l'écran."));
       renderGroups(box, cat, isWeb); return;
@@ -3101,7 +3149,7 @@ function renderCatBase() {
   if (cat.id === 'alert') {
     linkSync();
     const tb = el('button', 'b s', "Tester l'alerte et le clignotement maintenant"); tb.style.marginTop = '12px';
-    tb.onclick = () => busy(tb, async () => { await api('/api/alert/test', {}); toast("Test lancé : 10 secondes sur l'écran et l'écran web"); });
+    tb.onclick = () => busy(tb, async () => { await api('api/alert/test', {}); toast("Test lancé : 10 secondes sur l'écran et l'écran web"); });
     const th = el('p', 'note', "Simule une alerte pendant 10 secondes (son et clignotement) avec l'avion le plus proche du centre, sur l'écran et sur l'écran web, avec un bandeau « Test alerte de proximité ». Les réglages en attente d'enregistrement ne sont pas pris en compte.");
     box.append(tb, th);
   }
@@ -3112,7 +3160,7 @@ function renderCatBase() {
       tb.onclick = async () => {
         res.className = 'sres'; res.textContent = tl('Test en cours…');
         try {
-          const r = await api('/api/sources/test', {source: n, lat: pval(gp('position.latitude')), lon: pval(gp('position.longitude')), radius_km: pval(gp('position.radius_km'))});
+          const r = await api('api/sources/test', {source: n, lat: pval(gp('position.latitude')), lon: pval(gp('position.longitude')), radius_km: pval(gp('position.radius_km'))});
           res.className = 'sres ok';
           res.textContent = SRC_NAMES[n] + ' : ' + _t('Connexion réussie : {0} avions dans le fichier, {1} avec une position.', r.total, r.positions);
         } catch (e) { res.className = 'sres bad'; res.textContent = SRC_NAMES[n] + ' : ' + _t('Échec : {0}', e.message); }
@@ -3128,7 +3176,7 @@ function renderCatBase() {
     tb.onclick = async () => {
       res.className = 'sres'; res.textContent = tl('Test en cours…');
       try {
-        const r = await api('/api/sources/test', {url: pval(up_)});
+        const r = await api('api/sources/test', {url: pval(up_)});
         res.className = 'sres ok';
         res.textContent = _t('Connexion réussie : {0} avions dans le fichier, {1} avec une position.', r.total, r.positions) + ' ' + tl(r.has_db ? "Le fichier donne déjà l'immatriculation et le type de certains avions." : "Le fichier ne donne ni immatriculation ni type : ils seront cherchés sur adsbdb.com.");
       } catch (e) { res.className = 'sres bad'; res.textContent = _t('Échec : {0}', e.message); }
@@ -3137,7 +3185,7 @@ function renderCatBase() {
   }
 }
 async function loadSettings() {
-  SET = await api('/api/settings'); edits = {};
+  SET = await api('api/settings'); edits = {};
   if (!curCat || !SET.cats[curCat]) curCat = SET.menu[0].items[0].id;
   renderMenu(); renderCat(); updateBar();
 }
@@ -3154,8 +3202,8 @@ const S_PORT = () => location.port ? +location.port : undefined;
 async function saveSettings() {
   try {
     let r = {changed: [], restart_app: false, restart_web: false, port: S_PORT()};
-    if (TYPES_DIRTY) { await api('/api/types', {text: TYPES_TEXT}); TYPES_DIRTY = false; r.restart_app = true; }
-    if (Object.keys(edits).length) { const x = await api('/api/settings', {changes: edits}); r = Object.assign(x, {restart_app: x.restart_app || r.restart_app}); }
+    if (TYPES_DIRTY) { await api('api/types', {text: TYPES_TEXT}); TYPES_DIRTY = false; r.restart_app = true; }
+    if (Object.keys(edits).length) { const x = await api('api/settings', {changes: edits}); r = Object.assign(x, {restart_app: x.restart_app || r.restart_app}); }
     await loadSettings();
     pollStatus();
     toast(r.changed.length ? r.changed.length + ' réglage(s) enregistré(s)' : 'Types d\'avion enregistrés');
@@ -3171,11 +3219,11 @@ function discardEdits() { edits = {}; TYPES_DIRTY = false; renderCat(); markMenu
 async function restartWeb(port, noAsk) {
   if (!noAsk && !confirm('Redémarrer webadmin ? La page sera indisponible quelques secondes.')) return;
   webRestarting = true;
-  try { await api('/api/webadmin/restart', {}); } catch (e) { webRestarting = false; toast(e.message, true); return; }
+  try { await api('api/webadmin/restart', {}); } catch (e) { webRestarting = false; toast(e.message, true); return; }
   toast('Redémarrage de webadmin...');
   for (let i = 0; i < 30; i++) {
     await new Promise(r => setTimeout(r, 1000));
-    try { await fetch('/api/status', {cache: 'no-store'}).then(r => { if (!r.ok && r.status !== 401) throw 0; }); break; } catch (e) {}
+    try { await fetch('api/status', {cache: 'no-store'}).then(r => { if (!r.ok && r.status !== 401) throw 0; }); break; } catch (e) {}
   }
   if (port && String(port) !== location.port && location.port) location.href = location.protocol + '//' + location.hostname + ':' + port + '/';
   else location.reload();
@@ -3304,7 +3352,7 @@ function planeSvg(T, cat, size) {
 }
 async function renderTypes(box) {
   box.append(el('p', 'note', "Chaque type d'avion (code ICAO) est associé à une forme d'icône. Touchez un type pour voir sa fiche et changer son icône. Les changements s'enregistrent avec le bouton en bas de page."));
-  let T; try { T = await api('/api/types'); } catch (e) { box.append(el('p', 'note', e.message)); return; }
+  let T; try { T = await api('api/types'); } catch (e) { box.append(el('p', 'note', e.message)); return; }
   TYPES = T;
   const extra = Object.assign({}, T.extra), builtin = T.builtin, info = {};
   const textOf = o => Object.keys(o).sort().map(k => k + ' ' + o[k]).join('\n'), origText = textOf(T.extra);
@@ -3323,14 +3371,14 @@ async function renderTypes(box) {
   const choose = (code, c) => { if (builtin[code] === c) delete extra[code]; else extra[code] = c; editing = null; draw(); persist(); };
   const ask = async (code, quiet) => {
     busy.add(code); draw();
-    try { sug[code] = await api('/api/types/suggest?code=' + encodeURIComponent(code)); }
+    try { sug[code] = await api('api/types/suggest?code=' + encodeURIComponent(code)); }
     catch (e) { sug[code] = {error: true}; if (!quiet) toast(e.message, true); }
     busy.delete(code); draw();
   };
   const unknownCodes = () => { const l = T.seen.filter(e => !known(e.code)).map(e => e.code); for (const u of T.unknown) { const c = u.toUpperCase(); if (!known(c) && !l.includes(c)) l.push(c); } return l; };
   const detail = code => {
     const i = info[code] || {}, w = el('div', 'tdet'), top = el('div', 'tdtop');
-    if (i.photo) { const im = document.createElement('img'); im.className = 'tph'; im.alt = code; im.loading = 'lazy'; im.src = '/api/types/photo?code=' + encodeURIComponent(code); im.onerror = () => im.remove(); top.append(im); }
+    if (i.photo) { const im = document.createElement('img'); im.className = 'tph'; im.alt = code; im.loading = 'lazy'; im.src = 'api/types/photo?code=' + encodeURIComponent(code); im.onerror = () => im.remove(); top.append(im); }
     const tx = el('div', 'tdtx');
     tx.append(el('div', 'tdt', code + (i.model ? ' · ' + i.model : '')));
     const bits = [];
@@ -3376,7 +3424,7 @@ async function renderTypes(box) {
       else { const qs = el('button', 'b s', 'Suggérer'); qs.onclick = ev => { ev.stopPropagation(); if (!busy.has(e.code)) ask(e.code); }; acts.append(qs); }
       const ws = el('button', 'b s', 'Chercher sur internet ↗'); ws.onclick = ev => { ev.stopPropagation(); web(e.code); }; acts.append(ws);
       const ig = el('button', 'b s dg', 'Ignorer'); ig.title = tl("Donnée erronée : ce code n'apparaîtra plus dans cette liste");
-      ig.onclick = async ev => { ev.stopPropagation(); try { await api('/api/types/ignore', {code: e.code}); T.ignored = (T.ignored || []).concat([e.code]); T.seen = T.seen.filter(x => x.code !== e.code); T.unknown = T.unknown.filter(x => x.toUpperCase() !== e.code); if (sel === e.code) sel = null; toast('Type ignoré'); draw(); } catch (er) { toast(er.message, true); } };
+      ig.onclick = async ev => { ev.stopPropagation(); try { await api('api/types/ignore', {code: e.code}); T.ignored = (T.ignored || []).concat([e.code]); T.seen = T.seen.filter(x => x.code !== e.code); T.unknown = T.unknown.filter(x => x.toUpperCase() !== e.code); if (sel === e.code) sel = null; toast('Type ignoré'); draw(); } catch (er) { toast(er.message, true); } };
       acts.append(ig);
       head.append(acts); r.append(head);
       if (e.code === sel) r.append(detail(e.code));
@@ -3385,7 +3433,7 @@ async function renderTypes(box) {
     if (list.length) todo.append(box);
     if ((T.ignored || []).length) {  // codes écartés : on peut les rétablir
       const ig = el('p', 'note', tl('Types ignorés :') + ' ');
-      for (const c of T.ignored) { const b = el('button', 'lk', c + ' ↺'); b.title = tl('Rétablir'); b.onclick = async () => { try { await api('/api/types/ignore', {code: c, restore: true}); toast('Type rétabli'); const f = await api('/api/types'); T.seen = f.seen; T.unknown = f.unknown; T.ignored = f.ignored; draw(); } catch (er) { toast(er.message, true); } }; ig.append(b, document.createTextNode(' ')); }
+      for (const c of T.ignored) { const b = el('button', 'lk', c + ' ↺'); b.title = tl('Rétablir'); b.onclick = async () => { try { await api('api/types/ignore', {code: c, restore: true}); toast('Type rétabli'); const f = await api('api/types'); T.seen = f.seen; T.unknown = f.unknown; T.ignored = f.ignored; draw(); } catch (er) { toast(er.message, true); } }; ig.append(b, document.createTextNode(' ')); }
       todo.append(ig);
     }
   }
@@ -3646,7 +3694,7 @@ function renderMapStyle(box, cat) {
 
   /* aperçu indicatif : une carte d'exemple fournie par thème (générée avec CARTO sur la zone d'origine) ; les vignettes sont ces mêmes images et ne changent jamais */
   let busy = false, mode = 'static';
-  const themeSrc = id => '/api/mapstyle/theme?id=' + encodeURIComponent(id);
+  const themeSrc = id => 'api/mapstyle/theme?id=' + encodeURIComponent(id);
   for (const id in cards) cards[id].th.src = themeSrc(id);
   function showStatic() {
     mode = 'static'; msg.classList.remove('err'); again.classList.add('p');
@@ -3663,16 +3711,16 @@ function renderMapStyle(box, cat) {
     msg.classList.remove('err'); again.disabled = true; stop.style.display = ''; lg.open = true;
     if (isFinite(g.width) && isFinite(g.height) && g.height > 0) pvw.style.aspectRatio = g.width + ' / ' + g.height;
     try {
-      let st = await api('/api/mapstyle/preview');
-      if (!st.running) await api('/api/mapstyle/preview', Object.assign({}, g, {style: styleNow(), cities: citiesNow(), presets: []}));
+      let st = await api('api/mapstyle/preview');
+      if (!st.running) await api('api/mapstyle/preview', Object.assign({}, g, {style: styleNow(), cities: citiesNow(), presets: []}));
       for (;;) {
         await sleep(1000); if (!msAlive) return;
-        st = await api('/api/mapstyle/preview'); showLog(st);
+        st = await api('api/mapstyle/preview'); showLog(st);
         msg.textContent = _t("Génération de l'aperçu… {0} s", st.elapsed);
         if (!st.running) break;
       }
       if (st.error) throw new Error(st.error);
-      if (st.files.includes('current.png')) img.src = '/api/mapstyle/img?name=current.png&t=' + Math.round(st.t);
+      if (st.files.includes('current.png')) img.src = 'api/mapstyle/img?name=current.png&t=' + Math.round(st.t);
       mode = 'real'; msg.textContent = tl("Aperçu fidèle de votre zone et de vos réglages. La vraie carte n'est pas modifiée : enregistrez puis reconstruisez-la pour l'utiliser."); lg.open = false;
     } catch (e) { msg.textContent = e.message; msg.classList.add('err'); }
     busy = false; again.disabled = false; stop.style.display = 'none';
@@ -3681,18 +3729,18 @@ function renderMapStyle(box, cat) {
     if (busy) return;
     msg.classList.remove('err');
     try {
-      const r = await fetch('/api/mapstyle/current', {cache: 'no-store'});
+      const r = await fetch('api/mapstyle/current', {cache: 'no-store'});
       if (!r.ok) { msg.textContent = tl("Aucune carte n'a encore été construite."); msg.classList.add('err'); return; }
       const lm = r.headers.get('Last-Modified'), blob = await r.blob();
       img.src = URL.createObjectURL(blob); mode = 'current'; again.classList.remove('p');
       msg.textContent = _t('Carte actuellement utilisée par le programme (construite {0}).', lm ? new Date(lm).toLocaleString() : '?');
     } catch (e) { msg.textContent = e.message; msg.classList.add('err'); }
   };
-  stop.onclick = async () => { try { await api('/api/mapstyle/cancel', {}); } catch (e) { toast(e.message, true); } };
+  stop.onclick = async () => { try { await api('api/mapstyle/cancel', {}); } catch (e) { toast(e.message, true); } };
   again.onclick = () => refresh();
   { const g = geo(); if (isFinite(g.width) && isFinite(g.height) && g.height > 0) pvw.style.aspectRatio = g.width + ' / ' + g.height; }
   showStatic();
-  (async () => { try { const st = await api('/api/mapstyle/preview'); if (st.running) refresh(); } catch (e) {} })();
+  (async () => { try { const st = await api('api/mapstyle/preview'); if (st.running) refresh(); } catch (e) {} })();
 }
 
 /* ---------- Sauvegarde et restauration ---------- */
@@ -3704,7 +3752,7 @@ function renderBackup(box) {
   const r2 = el('div', 'li stack'), dl = el('button', 'b p', 'Télécharger la sauvegarde');
   dl.onclick = async () => {
     try {
-      const r = await fetch('/api/backup?secrets=' + (tg.input.checked ? 1 : 0), {headers: {'X-Admin': '1'}});
+      const r = await fetch('api/backup?secrets=' + (tg.input.checked ? 1 : 0), {headers: {'X-Admin': '1'}});
       if (!r.ok) throw new Error(((await r.json().catch(() => ({}))).error) || ('Erreur HTTP ' + r.status));
       const m = /filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || ''), a = document.createElement('a');
       a.href = URL.createObjectURL(await r.blob()); a.download = m ? m[1] : 'flightdisplay-backup.zip'; document.body.append(a); a.click(); a.remove();
@@ -3724,9 +3772,9 @@ function renderBackup(box) {
     if (!confirm(_t('Restaurer la configuration depuis « {0} » ? Les réglages actuels seront remplacés.', f.name))) return;
     try {
       const bytes = new Uint8Array(await f.arrayBuffer()); let bin = ''; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
-      const r = await api('/api/backup/restore', {data: btoa(bin)});
-      toast('Configuration restaurée'); fi.value = ''; rb.disabled = true;
-      if (r.lang_changed) { setTimeout(() => location.reload(), 1200); return; }
+      const r = await api('api/backup/restore', {data: btoa(bin)});
+      toast(r.mqtt_off ? 'Configuration restaurée. MQTT est désactivé pour ne pas gêner l\'autre installation : réactivez-le quand elle sera arrêtée.' : 'Configuration restaurée'); fi.value = ''; rb.disabled = true;
+      if (r.lang_changed) { if (HA) await svc('restart'); setTimeout(() => location.reload(), 1200); return; }
       await loadSettings(); pend = {app: true, web: !!r.restart_web, port: r.port}; showPending();
     } catch (e) { toast(e.message, true); }
   };
@@ -3737,7 +3785,7 @@ function renderBackup(box) {
 async function renderStorage(box) {
   const wrap = el('div'); box.append(wrap);
   async function load() {
-    let d; try { d = await api('/api/storage'); } catch (e) { wrap.textContent = e.message; return; }
+    let d; try { d = await api('api/storage'); } catch (e) { wrap.textContent = e.message; return; }
     if (!wrap.isConnected) return;
     wrap.innerHTML = '';
     const k = d.disk, ph = d.cache.photos;
@@ -3767,7 +3815,7 @@ async function renderStorage(box) {
       const br = el('div', 'li stack'), bb = el('button', 'b d', 'Vider le cache des photos'); bb.disabled = !ph.count;
       bb.onclick = async () => {
         if (!confirm(_t('Supprimer les {0} photo(s) en cache ({1}) ? Elles seront retéléchargées au besoin.', ph.count, fmtBytes(ph.bytes)))) return;
-        try { const r = await api('/api/storage/clear', {}); toast(_t('{0} photo(s) supprimée(s) ({1} libérés)', r.count, fmtBytes(r.bytes))); pollStatus(); load(); } catch (e) { toast(e.message, true); }
+        try { const r = await api('api/storage/clear', {}); toast(_t('{0} photo(s) supprimée(s) ({1} libérés)', r.count, fmtBytes(r.bytes))); pollStatus(); load(); } catch (e) { toast(e.message, true); }
       };
       const cl = d.clean;
       c2.append(line(cl.auto ? _t('Nettoyage automatique activé : quota de {0}', fmtBytes(cl.quota)) : 'Nettoyage automatique désactivé',
@@ -3797,7 +3845,7 @@ let HIST = null, histQ = '', histPeriod = HV.period || 'all', histSort = HV.sort
 let fType = new Set(), fAir = new Set(), fBrand = new Set(), fFam = new Set(), fSrc = new Set(), histAlert = false, histTc = false, histOpen = '', histMq = '', histPage = 1;
 const histSave = () => { try { localStorage.setItem('histView', JSON.stringify({period: histPeriod, sort: histSort, mode: histMode, per: histPer})); } catch (e) {} };
 async function loadHist() {
-  try { HIST = await api('/api/history'); } catch (e) { toast(e.message, true); return; }
+  try { HIST = await api('api/history'); } catch (e) { toast(e.message, true); return; }
   buildHist(); drawHist(); drawCls(); liveSig = ''; pollLive();
 }
 let histTab = 'hist';
@@ -3811,7 +3859,7 @@ function classifyBlock(e, st, redraw, done) {
   const sg = el('div', 'csg');
   if (L === undefined) {
     sg.textContent = tl('Recherche…'); clsLook[e.id] = null;
-    api('/api/aircraft/lookup?id=' + encodeURIComponent(e.id)).then(r => { clsLook[e.id] = r; }).catch(er => { clsLook[e.id] = {error: er.message}; }).then(() => { if (box.isConnected) redraw(); });
+    api('api/aircraft/lookup?id=' + encodeURIComponent(e.id)).then(r => { clsLook[e.id] = r; }).catch(er => { clsLook[e.id] = {error: er.message}; }).then(() => { if (box.isConnected) redraw(); });
   } else if (L === null) sg.textContent = tl('Recherche…');
   else if (L.error) { sg.textContent = L.error; sg.className = 'csg none'; }
   else if (!L.found) { sg.textContent = tl('Aucune suggestion trouvée : classez-le à la main, ou supprimez-le.'); sg.className = 'csg none'; }
@@ -3819,7 +3867,7 @@ function classifyBlock(e, st, redraw, done) {
   box.append(sg);
   const found = !!(L && L.found), act = el('div', 'cact');
   const run = async (body, msg) => { body = Object.assign({reg: e.mreg || ''}, body); await run0(body, msg); };
-  const run0 = async (body, msg) => { try { await api('/api/aircraft/manual', Object.assign({id: e.id}, body)); toast(msg); await done(); } catch (er) { toast(er.message, true); } };
+  const run0 = async (body, msg) => { try { await api('api/aircraft/manual', Object.assign({id: e.id}, body)); toast(msg); await done(); } catch (er) { toast(er.message, true); } };
   if (found) {
     const ap = el('button', 'b s p', 'Appliquer la suggestion');
     ap.onclick = () => run({cat: L.cat || '', code: L.code || '', model: L.model || ''}, 'Classement enregistré'); act.append(ap);
@@ -3828,7 +3876,7 @@ function classifyBlock(e, st, redraw, done) {
   const hasMan = !!(e.mc || e.mcode || e.mmodel || e.mreg);
   if (hasMan) { const rs = el('button', 'b s', 'Retirer le classement'); rs.onclick = () => run({cat: '', code: '', model: '', reg: ''}, 'Classement retiré'); act.append(rs); }
   const del = el('button', 'b s dg', 'Supprimer cet avion');
-  del.onclick = async () => { if (!confirm(tl("Supprimer cet avion de l'historique ? S'il repasse, il réapparaîtra."))) return; try { await api('/api/history/delete', {ids: [e.id]}); toast('Avion supprimé'); await done(); } catch (er) { toast(er.message, true); } };
+  del.onclick = async () => { if (!confirm(tl("Supprimer cet avion de l'historique ? S'il repasse, il réapparaîtra."))) return; try { await api('api/history/delete', {ids: [e.id]}); toast('Avion supprimé'); await done(); } catch (er) { toast(er.message, true); } };
   act.append(del);
   box.append(act);
   if (st.edit || (L !== undefined && L !== null && !found) || hasMan) {  // pas de suggestion (ou classement déjà fait) : le formulaire est directement là
@@ -3942,7 +3990,7 @@ function histPick() {
 }
 function histPhoto(e, cls) {
   const ph = el('div', cls || 'hph'), noph = () => { ph.append(el('span', null, '✈')); };
-  if (e.photo) { const im = document.createElement('img'); im.loading = 'lazy'; im.alt = ''; im.src = '/api/history/photo?id=' + encodeURIComponent(e.id) + (e.mp ? '&v=' + e.mp : ''); im.onerror = () => { im.remove(); noph(); }; ph.append(im); } else noph();
+  if (e.photo) { const im = document.createElement('img'); im.loading = 'lazy'; im.alt = ''; im.src = 'api/history/photo?id=' + encodeURIComponent(e.id) + (e.mp ? '&v=' + e.mp : ''); im.onerror = () => { im.remove(); noph(); }; ph.append(im); } else noph();
   return ph;
 }
 function histRoute(e) { return [e.frm || e.fi || '?', e.to || e.ti || '?']; }
@@ -4103,7 +4151,7 @@ function histRender(res, part, L) {  // cartes ou lignes d'une liste d'avions (h
 }
 let LIVE = null, liveSig = '', liveLoad = 0;
 async function pollLive() {
-  try { LIVE = await api('/api/live'); } catch (e) { return; }
+  try { LIVE = await api('api/live'); } catch (e) { return; }
   const tb = $('#hTabLive');  // nombre d'avions affichés, comme « À classer » ; onglet masqué quand le programme d'affichage ne tourne pas
   const nb = Object.keys(LIVE.live).length;  // 0 avion : « Direct » sans parenthèses
   if (tb) { tb.textContent = nb ? _t('Direct ({0})', nb) : tl('Direct'); tb.style.display = LIVE.running ? '' : 'none'; }
@@ -4202,11 +4250,11 @@ function histSheet(L, i) {
         const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
         cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
         const data = cv.toDataURL('image/jpeg', 0.88).split(',')[1];
-        await api('/api/myphoto', {id: e.id, data: data}); toast('Photo enregistrée'); await after();
+        await api('api/myphoto', {id: e.id, data: data}); toast('Photo enregistrée'); await after();
       } catch (er) { toast(er.message, true); }
     };
     const nav = el('div', 'hnav'); nav.append(inp, add);
-    if (e.mp) { const rm = el('button', 'b s', 'Retirer ma photo'); rm.onclick = async () => { try { await api('/api/myphoto', {id: e.id, remove: true}); toast('Photo retirée'); await after(); } catch (er) { toast(er.message, true); } }; nav.append(rm); }
+    if (e.mp) { const rm = el('button', 'b s', 'Retirer ma photo'); rm.onclick = async () => { try { await api('api/myphoto', {id: e.id, remove: true}); toast('Photo retirée'); await after(); } catch (er) { toast(er.message, true); } }; nav.append(rm); }
     pPh.append(nav);
   } else pPh.append(el('p', 'note', 'Impossible d\'ajouter une photo : cet avion n\'a ni adresse ICAO ni immatriculation connue, le programme ne saurait pas la retrouver quand l\'avion repasse. Saisissez son immatriculation dans l\'onglet Classer.'));
   // ---- onglets
@@ -4446,7 +4494,7 @@ function ago(ts) { const d = Math.max(0, Math.round(Date.now() / 1000 - ts)); re
 function fmtEl(s) { return s >= 60 ? Math.floor(s / 60) + ' min ' + (s % 60) + ' s' : s + ' s'; }
 async function pollUpd() {
   try {
-    const u = await api('/api/update'); UPD = u;
+    const u = await api('api/update'); UPD = u;
     const busy = u.running || u.restarting;
     if (updWasRunning && !busy && u.ok === true && u.to_label) { updWasRunning = false; renderUpd(); setTimeout(() => { if (!updQuick) location.hash = '#upd'; location.reload(); }, 2500); return; }
     if (updWasRunning && !busy && u.ok === false) { toast(_t('Dernière tentative en échec : {0}', u.error), true); updQuick = false; }
@@ -4458,20 +4506,20 @@ async function pollUpd() {
   }
 }
 async function quickUpdate() {
-  try { await api('/api/update/start', {}); updWasRunning = true; updQuick = true; await pollUpd(); pollStatus(); } catch (e) { toast(e.message, true); }
+  try { await api('api/update/start', {}); updWasRunning = true; updQuick = true; await pollUpd(); pollStatus(); } catch (e) { toast(e.message, true); }
 }
 async function startRollback(pv) {
   if (!pv) return;
   if (!confirm(_t("Revenir à la version {0} ? L'affichage sera relancé, puis webadmin redémarrera.", vbase(pv.label)))) return;
-  try { await api('/api/update/rollback', {hash: pv.short}); updWasRunning = true; updQuick = false; await pollUpd(); } catch (e) { toast(e.message, true); }
+  try { await api('api/update/rollback', {hash: pv.short}); updWasRunning = true; updQuick = false; await pollUpd(); } catch (e) { toast(e.message, true); }
 }
 async function checkUpd() {
   updBusy = true; renderUpd();
-  try { UPD = await api('/api/update/check', {}); } catch (e) { toast(e.message, true); }
+  try { UPD = await api('api/update/check', {}); } catch (e) { toast(e.message, true); }
   updBusy = false; renderUpd(); pollStatus();
 }
 async function startUpd() {
-  try { await api('/api/update/start', {}); updWasRunning = true; await pollUpd(); } catch (e) { toast(e.message, true); }
+  try { await api('api/update/start', {}); updWasRunning = true; await pollUpd(); } catch (e) { toast(e.message, true); }
 }
 let updDetailsOpen = null, updLogOpen = false, updQuick = false;
 const vbase = l => String(l || '').replace(/-g[0-9a-f]{7,}$/, '');  // v1.5.2-2-g43d42dd -> v1.5.2-2 (le commit est affiché à part)
@@ -4627,17 +4675,17 @@ function renderLogs() {
   if (atEnd) out.scrollTop = out.scrollHeight;
 }
 async function loadLogs(force) {
-  try { const r = await api('/api/logs?lines=' + $('#logN').value); logText = r.text; renderLogs(); } catch (e) { if (force) toast(e.message, true); }
+  try { const r = await api('api/logs?lines=' + $('#logN').value); logText = r.text; renderLogs(); } catch (e) { if (force) toast(e.message, true); }
 }
 async function startBuild() {
   if (Object.keys(edits).length) { toast(tl("Enregistrez d'abord les modifications (barre en bas de la page) : la carte est construite avec les réglages enregistrés."), true); return; }
   if (!confirm('Lancer la reconstruction de la carte ?')) return;
-  try { await api('/api/build', {stop_display: $('#stopDisp').checked}); $('#mapHint').style.display = 'none'; pollBuild(); } catch (e) { toast(e.message, true); }
+  try { await api('api/build', {stop_display: $('#stopDisp').checked}); $('#mapHint').style.display = 'none'; pollBuild(); } catch (e) { toast(e.message, true); }
 }
-async function cancelBuild() { try { await api('/api/build/cancel', {}); toast('Annulation demandée'); } catch (e) { toast(e.message, true); } }
+async function cancelBuild() { try { await api('api/build/cancel', {}); toast('Annulation demandée'); } catch (e) { toast(e.message, true); } }
 async function pollBuild() {
   try {
-    const r = await api('/api/build'), st = $('#buildState');
+    const r = await api('api/build'), st = $('#buildState');
     st.textContent = r.running ? 'en cours...' : (r.rc === null ? 'inactif' : (r.rc === 0 ? 'terminé avec succès' : 'terminé avec erreur (code ' + r.rc + ')'));
     st.className = 'chip ' + (r.running ? 'warn' : (r.rc === null ? '' : (r.rc === 0 ? 'ok' : 'bad')));
     $('#buildBtn').disabled = r.running; $('#cancelBtn').style.display = r.running ? 'block' : 'none';
@@ -4647,6 +4695,7 @@ async function pollBuild() {
 }
 
 buildHome();
+if (HA) $('#haVer').textContent = _t('Version {0}', HA.version || '?');
 setInterval(pollStatus, 4000);
 setInterval(tickClock, 1000);
 setInterval(() => { if (cur === 'hist' && !document.querySelector('.hover')) pollLive(); }, 4000);
@@ -4721,7 +4770,7 @@ class ScreenHandler(BaseHTTPRequestHandler):
                         _scr_page.update(m=m, d=fh.read())
             except OSError:
                 return self.reply(404)
-            data = _scr_page["d"].replace(b"__SND__", tr("Activer le son des alertes").encode("utf-8")).replace(b"__LANG__", S.LANG.encode()).replace(b"__MSG__", tr("Pas d'image : le programme d'affichage est arrêté ou l'écran est en veille.").encode("utf-8"))
+            data = _scr_page["d"].replace(b"__SND__", tr("Activer le son des alertes").encode("utf-8")).replace(b"__LANG__", S.LANG.encode()).replace(b"__MSG__", tr(webadmin_ha.text("Pas d'image : le programme d'affichage est arrêté ou l'écran est en veille.")).encode("utf-8")).replace(b"__HA__", self.ha_page())
             self.reply(200, data, "text/html; charset=utf-8")
         elif path == "/scene.json":
             try:
@@ -4750,6 +4799,55 @@ class ScreenHandler(BaseHTTPRequestHandler):
             self.send_file(os.path.join(base, m.group(2)), "image/jpeg", "no-cache")
 
     accepts_gzip = Handler.accepts_gzip
+
+    def ha_page(self):
+        """Donnees propres a Home Assistant pour webscreen.html : aucune sur un Raspberry Pi."""
+        return b"null"
+
+
+class IngressHandler(ScreenHandler, Handler):
+    """Home Assistant : un seul serveur derriere l'ingress. « / » : le plan (ecran web), pour tout utilisateur de Home Assistant ;
+    « /admin/ » : l'administration, pour les administrateurs seulement."""
+
+    def authorized(self):
+        return True  # Home Assistant a deja identifie l'utilisateur ; les acces directs sont refuses par guard()
+
+    def guard(self):
+        if self.client_address[0] == webadmin_ha.INGRESS_IP:
+            return True
+        self.reply(403)
+        return False
+
+    def is_admin(self):
+        return webadmin_ha.is_admin(self.headers.get("X-Remote-User-Id"))
+
+    def ha_page(self):
+        return json.dumps(dict(admin=self.is_admin(), label=tr("Paramètres"))).encode("utf-8")
+
+    def to_admin(self):
+        """Retire le prefixe /admin de l'adresse ; False (et reponse envoyee) si l'utilisateur n'est pas administrateur."""
+        if not self.is_admin():
+            self.reply(403, tr("Réservé aux administrateurs de Home Assistant.").encode("utf-8"), "text/plain; charset=utf-8")
+            return False
+        self.path = self.path[len("/admin"):]
+        return True
+
+    def do_GET(self):
+        if not self.guard():
+            return
+        if self.path.startswith("/admin/"):
+            if self.to_admin():
+                Handler.do_GET(self)
+        else:
+            ScreenHandler.do_GET(self)
+
+    def do_POST(self):
+        if not self.guard():
+            return
+        if not self.path.startswith("/admin/"):
+            return self.reply(404)
+        if self.to_admin():
+            Handler.do_POST(self)
 
 
 class ScreenWeb:
@@ -4814,7 +4912,31 @@ def webscreen_set(enabled):
     runtime_set("webscreen", bool(enabled))
 
 
-if __name__ == "__main__":
+def main_ha():
+    """Application Home Assistant : le programme de suivi (processus fils) et un seul serveur web, pour l'ingress."""
+    import signal
+
+    def stop(*a):
+        threading.Thread(target=bye, daemon=True).start()
+
+    def bye():
+        MQTT.stop()
+        webadmin_ha.ENGINE.stop()
+        os._exit(0)
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    threading.Thread(target=cpu_sampler, daemon=True).start()
+    threading.Thread(target=cache_loop, daemon=True).start()
+    webadmin_ha.ENGINE.start()
+    MQTT.configure(S.ini)
+    MQTT.start()
+    print("Flight display %s pour Home Assistant" % webadmin_ha.VERSION, flush=True)
+    Server((S.HOST, S.PORT), IngressHandler).serve_forever()
+
+
+if __name__ == "__main__" and HA:
+    main_ha()
+elif __name__ == "__main__":
     if not S.PASSWORD:
         print("ATTENTION : aucun mot de passe défini dans config.ini (section [server])", flush=True)
     threading.Thread(target=cpu_sampler, daemon=True).start()

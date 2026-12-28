@@ -7,11 +7,15 @@ Necessite paho-mqtt : sudo apt install python3-paho-mqtt
 import json, re, socket, threading, time
 
 import i18n
+import webadmin_ha
 
 try:
     import paho.mqtt.client as paho
 except ImportError:
     paho = None
+
+
+HA_SKIP = ("screen", "temperature", "fps", "cpu", "memory", "disk")  # application Home Assistant : pas d'ecran, et le reste est deja connu de Home Assistant
 
 
 def parse_onoff(payload):
@@ -141,7 +145,7 @@ class Bridge:
         self.publish_states(force=True)
 
     def _discovery(self):
-        dev = {"identifiers": [self.uid], "name": self.name, "manufacturer": "Raspberry Pi", "model": "Flight display"}
+        dev = {"identifiers": [self.uid], "name": self.name, "manufacturer": "Flight display" if webadmin_ha.HA else "Raspberry Pi", "model": "Flight display"}
         avail = self.t("availability")
         ents = [
             ("switch", "screen", {"name": i18n.tr("Écran"), "icon": "mdi:monitor",
@@ -174,6 +178,8 @@ class Bridge:
                                 "state_class": "measurement", "entity_category": "diagnostic", "state_topic": self.t("disk/state")}),
         ]
         for comp, key, cfg in ents:
+            if webadmin_ha.HA and key in HA_SKIP:
+                continue
             cfg.update(unique_id=f"{self.uid}_{key}", availability_topic=avail, device=dev)
             self._pub(f"{self.prefix}/{comp}/{self.uid}/{key}/config", json.dumps(cfg, ensure_ascii=False))
 
@@ -240,7 +246,7 @@ class Bridge:
             if msg.topic == self.prefix + "/status":
                 if payload == "online":
                     self._announce()
-            elif msg.topic == self.t("screen/set"):
+            elif msg.topic == self.t("screen/set") and not webadmin_ha.HA:
                 on = parse_onoff(payload)
                 if on is not None:
                     threading.Thread(target=self._set_screen, args=(on,), daemon=True).start()

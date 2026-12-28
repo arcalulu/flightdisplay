@@ -1,8 +1,12 @@
-import configparser, json, math, os, queue, sys, threading, time, hashlib
+import configparser, json, math, os, queue, signal, sys, threading, time, hashlib
 from array import array
 import requests
 import i18n
 from aircraft_types import history_limit  # defini ici car HISTORY_MAX (plus bas) en a besoin avant l'import groupé des formes d'icône
+
+# Mode Home Assistant (application conteneurisee, voir webadmin_ha.py) : pas d'ecran physique, pas de pygame ; seul l'ecran web montre la carte.
+# Sur un Raspberry Pi, la variable n'existe pas : rien ne change.
+HEADLESS = os.environ.get("FLIGHTDISPLAY_HA") == "1"
 
 cfg = configparser.ConfigParser(); cfg.read("config.ini")
 i18n.set_language(cfg.get("general", "language", fallback="fr"))  # langue du texte affiche a l'ecran
@@ -33,16 +37,19 @@ def in_alert_alt(alt, was_in):
         return False
     return ALERT_ALT_MAX <= 0 or alt <= ALERT_ALT_MAX * (1.1 if was_in else 1.0)
 
-if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+if not HEADLESS and sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
     os.environ.setdefault("SDL_VIDEODRIVER", "kmsdrm")
     os.environ.setdefault("SDL_RENDER_DRIVER", "opengles2")
     if not ALERT_SOUND:
         os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
-if ALERT_SOUND and os.environ.get("SDL_AUDIODRIVER") == "dummy":
+if not HEADLESS and ALERT_SOUND and os.environ.get("SDL_AUDIODRIVER") == "dummy":
     print("ATTENTION : SDL_AUDIODRIVER=dummy, l'alerte sonore sera muette")
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
-import pygame
+if HEADLESS:
+    pygame = None  # inutile sans ecran : image plus legere, moins de memoire
+else:
+    import pygame
 from FlightRadarAPI import FlightRadar24API
 import sources
 
@@ -203,8 +210,8 @@ def scene_cfg():
     if _sc["cfg"] is None:
         w, h, mpp, bg_file, bg_url = W, H, MPP, "background.png", "/bg.png"
         try:  # carte propre a l'ecran web (resolution differente), si elle a ete construite pour la resolution demandee
-            mw = json.load(open("map_meta_web.json"))
-            if (mw["w"], mw["h"]) == (cfg.getint("webscreen", "width", fallback=0) or W, cfg.getint("webscreen", "height", fallback=0) or H) and os.path.exists("background_web.png"):
+            mw = json.load(open("map_meta_web.json")) if not HEADLESS else {}  # Home Assistant : une seule carte, celle de l'ecran web
+            if mw and (mw["w"], mw["h"]) == (cfg.getint("webscreen", "width", fallback=0) or W, cfg.getint("webscreen", "height", fallback=0) or H) and os.path.exists("background_web.png"):
                 w, h, mpp, bg_file, bg_url = mw["w"], mw["h"], mw["mpp"], "background_web.png", "/bgweb.png"
         except (OSError, ValueError, KeyError):
             pass
@@ -434,7 +441,7 @@ def history_flush():
         pass
 
 
-rt = {"muted": False, "webscreen": False, "volume": ALERT_VOL, "seq": 0, "mtime": 0, "checked": 0.0, "atest": 0, "atest_req": False}
+rt = {"muted": False, "webscreen": HEADLESS, "volume": ALERT_VOL, "seq": 0, "mtime": 0, "checked": 0.0, "atest": 0, "atest_req": False}
 ATEST_SEC = 10
 ATEST = {"until": 0.0, "key": None}  # test d'alerte lance depuis webadmin : jusqu'a quand, et l'avion choisi
 
@@ -455,7 +462,7 @@ def rt_refresh(first=False):
         with open(RUNTIME_FILE, encoding="utf-8") as fh:
             d = json.load(fh)
         rt["muted"] = bool(d.get("muted", False))
-        rt["webscreen"] = bool(d.get("webscreen", False))  # ecran web active dans webadmin
+        rt["webscreen"] = HEADLESS or bool(d.get("webscreen", False))  # ecran web active dans webadmin
         v = d.get("volume")
         rt["volume"] = max(0.0, min(1.0, float(v))) if isinstance(v, (int, float)) else ALERT_VOL
         seq = int(d.get("test_seq", 0))
@@ -517,7 +524,7 @@ def make_chime(rate=22050):
     return out.tobytes()
 
 
-CHIME = make_chime() if ALERT_SOUND else b""
+CHIME = make_chime() if ALERT_SOUND and not HEADLESS else b""
 _snd_busy = [False]
 CHIME_SEQ = [0]  # compte les sons d'alerte : l'ecran web (navigateur) joue le meme son quand ce compteur change
 
@@ -526,7 +533,7 @@ def play_alert():
     if not ALERT_SOUND or rt["muted"]:
         return
     CHIME_SEQ[0] += 1
-    if _snd_busy[0]:
+    if HEADLESS or _snd_busy[0]:  # sans ecran physique, seul le navigateur joue le carillon
         return
     _snd_busy[0] = True
 
@@ -1118,8 +1125,8 @@ def draw_plane(surf, color, x, y, heading, code, reg="", mil=False, manual=""):
         pygame.draw.circle(surf, color, (int(x), int(y)), max(S(6), int(9 * ICON)), 1)
 
 
-def main():
-    T0 = time.time()
+def start_threads():
+    """Taches de fond : lecture des sources, fusion, details des avions, menage du cache."""
     if "fr24" in SRC_ENABLED:
         threading.Thread(target=fr24_loop, daemon=True).start()
     if "tar1090" in SRC_ENABLED:
@@ -1131,6 +1138,105 @@ def main():
     threading.Thread(target=details_loop, daemon=True).start()
     if not cfg.getboolean("storage", "auto_clean", fallback=False):  # sinon webadmin nettoie selon le quota
         clean_cache()
+
+
+def status_text(now, on_screen, n_gnd):
+    """Barre d'etat en bas de l'ecran."""
+    parts = [tr("{0} avion(s) en vol", on_screen)]
+    if MAX_ALT:
+        parts.append(tr("{0} au-dessus de {1}", status.get("high", 0), fmt_alt(MAX_ALT)))
+    if n_gnd:
+        parts.append(tr("{0} au sol", n_gnd))
+    msg = "  \u00b7  ".join(parts)
+    if now - status["t"] > POLL * 4 and status["t"]:
+        msg += "  " + tr("(données anciennes)")
+    if status["err"]:
+        msg += "  |  " + status["msg"]
+    return msg
+
+
+def main_headless():
+    """Mode Home Assistant : le meme suivi que main() (alertes, panneau photo, historique) sans rien dessiner ; la scene est publiee pour
+    l'ecran web, une fois par seconde et seulement quand un navigateur la demande."""
+    start_threads()
+    stop = threading.Event()
+    for sg in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sg, lambda *a: stop.set())
+    hx, hy = to_xy(LAT, LON)
+    zone_ids = set()
+    cur_key, cur_t, corner, pub_t = None, 0, 0, 0.0
+    print("mode Home Assistant : suivi des avions sans ecran physique", flush=True)
+    while not stop.wait(0.25):
+        rt_refresh()
+        now = time.time()
+        if rt["atest_req"]:  # test d'alerte demande dans webadmin
+            rt["atest_req"] = False; ATEST["until"] = now + ATEST_SEC; ATEST["key"] = None; play_alert()
+        testing = now < ATEST["until"]
+        with lock:
+            items = [(k, dict(s), details.get(k)) for k, s in states.items()]
+        items.sort(key=lambda it: dist_km(it[1]["lat"], it[1]["lon"]))
+        gnd = sorted([it for it in items if it[1]["ground"] and it[1]["speed"] >= G_MIN], key=lambda it: -it[1]["speed"])
+        vis, dist_of, zone_now = [], {}, set()
+        for k, s, d in items:
+            if s["ground"]:
+                continue
+            x, y = to_xy(*predict(s, now))
+            if not (-S(50) < x < W + S(50) and -S(50) < y < H + S(50)):
+                continue
+            vis.append((k, s, d, x, y))
+            dk = dist_of[k] = math.hypot(x - hx, y - hy) * MPP / 1000.0
+            was = k in zone_ids
+            if ALERT_ON and (dk < ALERT_KM or (was and dk < ALERT_KM * 1.1)) and in_alert_alt(s["alt"], was):
+                zone_now.add(k)
+        if zone_now - zone_ids:
+            history_alert(zone_now - zone_ids)
+            play_alert()
+        zone_ids = zone_now
+        shown = set(zone_ids)
+        if testing and vis:
+            if ATEST["key"] not in dist_of:
+                ATEST["key"] = min(dist_of, key=dist_of.get)
+            shown.add(ATEST["key"])
+        on_screen = [v for v in vis if 0 <= v[3] <= W and 0 <= v[4] <= H]
+        if now - pub_t >= 2.0:
+            pub_t = now
+            fps_publish(0, len(on_screen), len(gnd), len(zone_ids), live=live_pack([(v[0], v[1]) for v in on_screen] + [(it[0], it[1]) for it in gnd], zone_ids))
+        if not scene_wanted(now):
+            continue
+        keys = [v[0] for v in vis if v[0] in shown] or [v[0] for v in vis if v[2] and v[2].get("photo_path")]
+        if not keys:
+            cur_key = None
+        elif cur_key not in keys:
+            cur_key, cur_t = keys[0], now
+        elif len(keys) > 1 and now - cur_t > ROTATE:
+            cur_key = keys[(keys.index(cur_key) + 1) % len(keys)]; cur_t = now
+        if cur_key:
+            _, s, d, _, _ = next(v for v in vis if v[0] == cur_key)
+            if d and d.get("photo_path") and not os.path.exists(d["photo_path"]):  # photo effacee du cache (webadmin, Stockage)
+                d["photo_path"] = None
+                redownload_photo(d)
+            # panneau dans l'angle ou il cache le moins d'avions ; sa hauteur est estimee (la photo n'est pas lue ici)
+            pw, ph, m = PANEL_W + S(20), int(PANEL_W * 0.67) + S(30) * len(panel_lines(s, d)) + S(26), S(30)
+            org = [(W - pw - m, m), (m, m), (W - pw - m, H - ph - S(40)), (m, H - ph - S(40))]
+            scores = [sum(1 for v in vis if ox - S(45) <= v[3] <= ox + pw + S(45) and oy - S(45) <= v[4] <= oy + ph + S(45)) for ox, oy in org]
+            if GROUND_ON and gnd:
+                scores[2] = 999  # la liste des avions au sol occupe cet angle
+            if corner not in PANEL_ALLOWED:
+                corner = PANEL_ALLOWED[0]
+            if scores[corner] > 0:
+                corner = min(PANEL_ALLOWED, key=lambda i: (scores[i], i != corner))
+        scene_publish(now, vis, gnd, shown, cur_key, corner, dist_of, status_text(now, len(on_screen), len(gnd)), ALERT_ON and bool(shown))
+    # arret demande (mise a jour ou redemarrage de l'application) : rien de ce qui a ete vu n'est perdu
+    _hs.update(dirty=True, last=0.0); _ts["last"] = 0.0
+    with lock:
+        types_flush()
+        history_flush()
+    save_details()
+
+
+def main():
+    T0 = time.time()
+    start_threads()
     pygame.display.init()
     pygame.font.init()
     flags = (pygame.FULLSCREEN | pygame.SCALED) if FULLSCREEN else (pygame.SCALED | pygame.RESIZABLE)
@@ -1528,18 +1634,8 @@ def main():
         if ground_surf:
             screen.blit(ground_surf, ground_rect.topleft)
 
-        age = now - status["t"]
         on_screen = sum(1 for v in vis if 0 <= v[3] <= W and 0 <= v[4] <= H)
-        parts = [tr("{0} avion(s) en vol", on_screen)]
-        if MAX_ALT:
-            parts.append(tr("{0} au-dessus de {1}", status.get("high", 0), fmt_alt(MAX_ALT)))
-        if gnd:
-            parts.append(tr("{0} au sol", len(gnd)))
-        msg = "  \u00b7  ".join(parts)
-        if age > POLL * 4 and status["t"]:
-            msg += "  " + tr("(données anciennes)")
-        if status["err"]:
-            msg += "  |  " + status["msg"]
+        msg = status_text(now, on_screen, len(gnd))
         if testing:  # bandeau du test d'alerte, en bas de l'ecran
             bt = f_big.render(tr("Test alerte de proximité"), True, (255, 255, 255))
             bw, bh = bt.get_width() + S(60), bt.get_height() + S(14)
@@ -1570,4 +1666,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main_headless() if HEADLESS else main()
