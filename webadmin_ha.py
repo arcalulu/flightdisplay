@@ -24,10 +24,12 @@ TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 HIDDEN_CATS = {"server", "paths", "update", "schedule"}
 HIDDEN = {("display", "fullscreen"), ("display", "fps"), ("display", "show_trail"), ("label", "scale"), ("panel", "show"),
           ("webscreen", "width"), ("webscreen", "height"), ("webscreen", "alert_when_asleep"),
-          ("alert", "sound_on_start"), ("alert", "simulate_on_start"), ("alert", "simulate_seconds")}
+          ("alert", "sound_on_start"), ("alert", "simulate_on_start"), ("alert", "simulate_seconds"),
+          ("alert", "volume")}  # le curseur de volume immediat est dans la meme page
 
 # Textes de webadmin qui parlent du Raspberry Pi ou de l'ecran branche dessus -> leur version Home Assistant (traduite ensuite comme les autres)
 TEXTS = {
+    "Interrupteur général. La coupure temporaire se fait dans Pilotage.": "Interrupteur général. La coupure immédiate se fait en haut de cette page.",
     "Raspberry Pi injoignable": "Flight display injoignable",
     "Redémarrage du Pi ou coupure du réseau ? La page se reconnecte toute seule et revient là où vous étiez.":
         "Mise à jour, redémarrage de l'application ou coupure du réseau ? La page se reconnecte toute seule et revient là où vous étiez.",

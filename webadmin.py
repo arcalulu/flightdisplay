@@ -1903,16 +1903,16 @@ MQTT = webadmin_mqtt.Bridge(dict(sysinfo=sysinfo, sound_state=sound_state, sound
 _page_cache = {}
 
 
-def page_bytes(seen_only=False):
-    """(page, page compressee) : construites une fois par langue, puis gardees en memoire. seen_only : la page « Avions vus » seule, en
-    lecture (Home Assistant, utilisateurs non administrateurs)."""
+def page_bytes(view=""):
+    """(page, page compressee) : construites une fois par langue, puis gardees en memoire. view (Home Assistant) : "" pour les reglages,
+    "seen" pour la page « Avions vus », "ro" pour la meme en lecture seule."""
     tab = i18n.js_table()
     key = (S.LANG, tab.get("lang"), len(tab.get("strings") or ()))
-    v = _page_cache.get(seen_only)
+    v = _page_cache.get(view)
     if not v or v[0] != key:
-        html = webadmin_ha.page(PAGE).replace("<body>", '<body class="ha%s">' % (" ro" if seen_only else "")) if HA else PAGE
-        data = html.replace("__HA__", json.dumps(dict(version=webadmin_ha.VERSION, ro=seen_only)) if HA else "null").replace("__I18N__", json.dumps(tab, ensure_ascii=False).replace("</", "<\\/")).replace('<html lang="fr">', '<html lang="%s">' % S.LANG).encode("utf-8")
-        v = _page_cache[seen_only] = (key, data, gzip.compress(data, 9))
+        html = webadmin_ha.page(PAGE).replace("<body>", '<body class="ha%s">' % (" ro" if view == "ro" else "")) if HA else PAGE
+        data = html.replace("__HA__", json.dumps(dict(version=webadmin_ha.VERSION, seen=bool(view), ro=view == "ro")) if HA else "null").replace("__I18N__", json.dumps(tab, ensure_ascii=False).replace("</", "<\\/")).replace('<html lang="fr">', '<html lang="%s">' % S.LANG).encode("utf-8")
+        v = _page_cache[view] = (key, data, gzip.compress(data, 9))
     return v[1], v[2]
 
 
@@ -1925,8 +1925,8 @@ class Handler(BaseHTTPRequestHandler):
     def accepts_gzip(self):
         return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
 
-    def send_page(self, seen_only=False):
-        data, gzdata = page_bytes(seen_only)  # page toute prete et compressee, gardee en memoire (200 Ko : lente a envoyer sur le Wi-Fi d'un Pi Zero)
+    def send_page(self, view=""):
+        data, gzdata = page_bytes(view)  # page toute prete et compressee, gardee en memoire (200 Ko : lente a envoyer sur le Wi-Fi d'un Pi Zero)
         gz = self.accepts_gzip()
         data = gzdata if gz else data
         self.send_response(200)
@@ -2288,8 +2288,9 @@ PAGE = r"""<!doctype html>
 html,body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 header{position:sticky;top:0;z-index:7;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
 header h1{margin:0;font-size:18px}
-/* « ro » : Avions vus en lecture seule, pour les utilisateurs de Home Assistant qui ne sont pas administrateurs */
-.ro nav button:not([data-t=hist]){display:none}
+/* Home Assistant : pas d'onglets, « Avions vus » et les réglages s'ouvrent chacun depuis le plan */
+.ha nav{display:none}
+@media(max-width:859px){.ha .bar{bottom:0;padding-bottom:calc(8px + env(safe-area-inset-bottom))}}
 /* Home Assistant : lien de retour au plan, et rien de ce qui concerne le Raspberry Pi */
 header .plan{display:none;flex:none;color:var(--txt);text-decoration:none;background:#1b2431;border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:15px}
 .ha header .plan{display:block}.ha header{justify-content:flex-start}.ha header .hr{margin-left:auto}.ha .pi{display:none!important}.haonly{display:none}.ha .haonly{display:block}
@@ -2606,10 +2607,6 @@ pre .e{color:#ff8a84}pre .w{color:#e3b341}pre .m{color:var(--mut)}
       <h2 class="t">Commandes</h2>
       <div class="list" id="ctl"></div>
     </div>
-    <div class="haonly">
-      <h2 class="t">Home Assistant</h2>
-      <div class="list"><div class="li"><div class="lt"><b id="haVer"></b><small>Les mises à jour se font dans Home Assistant : Paramètres, Applications, Flight display.</small></div></div></div>
-    </div>
     <div class="pi">
       <h2 class="t">Écran</h2>
       <div class="list" id="ctlScreen"></div>
@@ -2631,6 +2628,7 @@ pre .e{color:#ff8a84}pre .w{color:#e3b341}pre .m{color:var(--mut)}
     <div class="menu" id="menu"></div>
     <div id="catbox"></div>
   </div>
+  <p class="note haonly" id="haVer"></p>
 </section>
 
 <div id="mapHolder" style="display:none"><div id="mapBuild">
@@ -2679,7 +2677,7 @@ pre .e{color:#ff8a84}pre .w{color:#e3b341}pre .m{color:var(--mut)}
   </div>
   <div class="grid" style="margin-top:12px">
     <a style="text-align:center;text-decoration:none;display:block;padding:12px;border-radius:10px;border:1px solid var(--line);background:#1b2431;color:var(--txt);font-size:16px" href="https://github.com/arcalulu/flightdisplay/blob/main/CREDITS.md" target="_blank" rel="noopener noreferrer">Conditions et licences en détail</a>
-    <button class="b" onclick="go(RO ? 'hist' : 'home')">Retour</button>
+    <button class="b" onclick="go(SEEN ? 'hist' : HA ? 'cfg' : 'home')">Retour</button>
   </div>
 </section>
 
@@ -2708,8 +2706,8 @@ pre .e{color:#ff8a84}pre .w{color:#e3b341}pre .m{color:var(--mut)}
 <script>
 /* ---------- Traductions ----------
    Le français est la langue source : les textes sont les clés. Une clé peut contenir {0}, {1}... (modèle). */
-const I18N = __I18N__, HA = __HA__;  // HA : null sur un Raspberry Pi, {version, ro} dans l'application Home Assistant
-const RO = !!(HA && HA.ro);  // seulement la page Avions vus, sans rien pouvoir modifier
+const I18N = __I18N__, HA = __HA__;  // HA : null sur un Raspberry Pi, {version, seen, ro} dans l'application Home Assistant
+const SEEN = !!(HA && HA.seen), RO = !!(HA && HA.ro);  // SEEN : la page Avions vus seule (les réglages sont une autre page) ; RO : sans rien pouvoir modifier
 const TL_ON = I18N.lang !== 'fr' && Object.keys(I18N.strings).length > 0, TPL = [], tcache = new Map();
 const hasKey = k => Object.prototype.hasOwnProperty.call(I18N.strings, k);
 for (const k in I18N.strings) if (/\{\d+\}/.test(k)) {
@@ -2837,9 +2835,10 @@ function li(title, sub, cls) {
   const r = el('div', 'li' + (cls ? ' ' + cls : '')), t = el('div', 'lt'), s = el('small', null, sub || '');
   t.append(el('b', null, title), s); r.append(t); return {r, sub: s};
 }
+const CTL = $('#ctl');  // commandes du son : dans Home Assistant, elles sont dans la page Alerte de proximité
 function buildHome() {
-  const box = $('#ctl'); box.innerHTML = ''; rows = {};
-  const p = li('Programme Flight Display', ''); const tp = toggle(false, onProg); p.r.append(tp.label); rows.prog = {...p, t: tp}; box.append(p.r);
+  const box = CTL; box.innerHTML = ''; rows = {};
+  const p = li('Programme Flight Display', ''); const tp = toggle(false, onProg); p.r.append(tp.label); rows.prog = {...p, t: tp}; if (!HA) box.append(p.r);
   const s = li('Écran', ''); const ts = toggle(true, onScreen); s.r.append(ts.label); rows.screen = {...s, t: ts}; const scr = $('#ctlScreen'); scr.innerHTML = ''; scr.append(s.r);
   const wsr = li('Écran web', ''); const tw = toggle(false, onWebScreen); wsr.r.append(tw.label); rows.web = {...wsr, t: tw}; scr.append(wsr.r);
   const sc = li('Planning de l\'écran', ''); const eb = el('button', 'b s', 'Modifier'); eb.onclick = () => { go('cfg'); curCat = 'schedule'; renderMenu(); renderCat(); }; sc.r.append(eb); sc.r.style.display = 'none'; rows.sched = sc; scr.append(sc.r);
@@ -2900,9 +2899,10 @@ function ringTile(label, pct, cls, text, detail, tip) {
 }
 async function pollStatus() {
   try {
-    const s = await api('api/status'); if (RO) { bootId = s.boot || bootId; return; } lastSt = s; bootId = s.boot || bootId;
+    const s = await api('api/status'); if (SEEN) { bootId = s.boot || bootId; return; } lastSt = s; bootId = s.boot || bootId;
     if (cur === 'cfg' && curCat === 'sources' && SET) paintSrc();
     const c = el('div');
+    if (HA && s.service !== 'active') { const ch = chip('programme arrêté', 'bad'); ch.title = 'Relancer le programme'; ch.style.cursor = 'pointer'; ch.onclick = () => svc('start'); c.append(ch); }
     if (s.muted) c.append(chip('son coupé', 'warn'));
     if (s.build_running) c.append(chip('carte en construction', 'warn'));
     if (s.update_running) c.append(chip(UPD && UPD.running && UPD.pct ? _t('mise à jour en cours · {0} %', UPD.pct) : 'mise à jour en cours', 'warn'));
@@ -2955,7 +2955,7 @@ async function pollStatus() {
       rows.screen.sub.textContent = s.screen_off ? (s.helper_old ? tl("En veille. Le script de veille est ancien : relancez l'installeur pour que le programme continue de tourner") : tl('En veille : le programme continue de suivre les avions sans rafraîchir l\'image')) : tl('Allumé');
       if (!rows.sound.t.input.disabled) rows.sound.t.input.checked = !s.muted && s.sound_enabled;
       rows.sound.t.input.disabled = !s.sound_enabled;
-      rows.sound.sub.textContent = !s.sound_enabled ? 'Désactivé dans config.ini (alert, sound)' : (s.muted ? "Coupé : icône de haut-parleur barré à l'écran" : 'Carillon à chaque avion entrant dans la zone');
+      rows.sound.sub.textContent = !s.sound_enabled ? (HA ? 'Désactivé par le réglage « Son » de cette page' : 'Désactivé dans config.ini (alert, sound)') : (s.muted ? "Coupé : icône de haut-parleur barré à l'écran" : (HA ? 'Carillon joué par les navigateurs où le plan est ouvert et le son activé' : 'Carillon à chaque avion entrant dans la zone'));
       rows.test.disabled = s.muted || !s.sound_enabled;
       if (!volDrag) { rows.vol.vol.value = Math.round(s.volume * 100); rows.vol.vl.textContent = Math.round(s.volume * 100) + ' %'; }
     }
@@ -3138,6 +3138,7 @@ function renderCatBase() {
     h.append(c, b); box.append(h);
   }
   if (cat.note) box.append(el('p', 'note', cat.note));
+  if (HA && cat.id === 'alert') { box.append(CTL); pollStatus(); }
   if (cat.id === 'server') { const w = el('div', 'hint', "Aucun mot de passe n'est défini : toute personne du réseau local peut piloter le Raspberry Pi. Définissez-en un ci-dessous."); w.id = 'authWarn'; w.style.display = (lastSt && !lastSt.auth) ? 'block' : 'none'; box.append(w); }  
   let only = null;
   if (cat.id === 'position') {  // deux onglets : la carte de l'écran du Pi, et celle de l'écran web (autre résolution possible)
@@ -4702,19 +4703,22 @@ async function pollBuild() {
 }
 
 buildHome();
-if (HA) $('#haVer').textContent = _t('Version {0}', HA.version || '?');
-setInterval(pollStatus, RO ? 30000 : 4000);
+if (HA) {
+  $('#haVer').textContent = _t('Version {0}', HA.version || '?') + ' · ' + tl('Les mises à jour se font dans Home Assistant : Paramètres, Applications, Flight display.');
+  document.querySelector('header h1').textContent = tl(SEEN ? 'Avions vus' : 'Réglages');
+}
+setInterval(pollStatus, SEEN ? 30000 : 4000);
 setInterval(tickClock, 1000);
 setInterval(() => { if (cur === 'hist' && !document.querySelector('.hover')) pollLive(); }, 4000);
 setInterval(() => { if (cur === 'cfg' && curCat === 'logs' && $('#logAuto') && $('#logAuto').checked) loadLogs(); }, 3000);
 setInterval(() => { if (cur === 'cfg' && (curCat === 'position' || curCat === 'mapstyle')) pollBuild(); }, 2000);
 setInterval(() => { if (updWasRunning || (cur === 'upd' && ++updTick % 7 === 0)) pollUpd(); }, 1500);
 pollStatus();
-if (RO) go('hist'); else { pollBuild(); loadSettings().catch(e => toast(e.message, true)); }
+if (SEEN) go('hist'); else { if (HA) go('cfg'); else pollBuild(); loadSettings().catch(e => toast(e.message, true)); }
 if (location.hash === '#upd') { history.replaceState(null, '', location.pathname); go('upd'); }
 { let rs = null; try { rs = JSON.parse(sessionStorage.getItem('fdRestore') || 'null'); sessionStorage.removeItem('fdRestore'); } catch (e) {}
   if (rs && rs.tab === 'log') rs = {tab: 'cfg', cat: 'logs'};  // ancien onglet Logs : maintenant dans Réglages
-  if (rs && rs.tab && rs.tab !== 'home' && !RO) {  // retour sur l'onglet (et la catégorie) d'avant la coupure
+  if (rs && rs.tab && rs.tab !== 'home' && !SEEN) {  // retour sur l'onglet (et la catégorie) d'avant la coupure
     go(rs.tab);
     if (rs.tab === 'cfg' && rs.cat) { const t = setInterval(() => { if (SET && SET.cats && SET.cats[rs.cat]) { clearInterval(t); curCat = rs.cat; renderMenu(); renderCat(); } }, 200); setTimeout(() => clearInterval(t), 8000); }
   } }
@@ -4814,9 +4818,9 @@ class ScreenHandler(BaseHTTPRequestHandler):
 
 class IngressHandler(ScreenHandler, Handler):
     """Home Assistant : un seul serveur derriere l'ingress. « / » : le plan (ecran web), pour tout utilisateur de Home Assistant ;
-    « /vus/ » : la page « Avions vus » en lecture seule, pour tout utilisateur aussi ; « /admin/ » : l'administration, pour les
-    administrateurs seulement."""
-    SEEN_API = ("/api/history", "/api/history/photo", "/api/live")  # lectures permises sous /vus/ ; tout le reste y est refuse
+    « /vus/ » : la page « Avions vus », pour tout utilisateur aussi, mais en lecture seule s'il n'est pas administrateur ;
+    « /admin/ » : les reglages, pour les administrateurs seulement."""
+    SEEN_API = ("/api/history", "/api/history/photo", "/api/live")  # lectures permises a tous sous /vus/ ; tout le reste y est refuse
 
     def authorized(self):
         return True  # Home Assistant a deja identifie l'utilisateur ; les acces directs sont refuses par guard()
@@ -4831,7 +4835,7 @@ class IngressHandler(ScreenHandler, Handler):
         return webadmin_ha.is_admin(self.headers.get("X-Remote-User-Id"))
 
     def ha_page(self):
-        return json.dumps(dict(admin=self.is_admin(), label=tr("Paramètres" if self.is_admin() else "Avions vus"))).encode("utf-8")
+        return json.dumps(dict(admin=self.is_admin(), label=tr("Paramètres"), seen=tr("Avions vus"))).encode("utf-8")
 
     def to_admin(self):
         """Retire le prefixe /admin de l'adresse ; False (et reponse envoyee) si l'utilisateur n'est pas administrateur."""
@@ -4849,12 +4853,12 @@ class IngressHandler(ScreenHandler, Handler):
                 Handler.do_GET(self)
         elif self.path.startswith("/vus/"):
             self.path = self.path[len("/vus"):]
-            path = urlparse(self.path).path
+            path, admin = urlparse(self.path).path, self.is_admin()
             if path == "/":
-                self.send_page(seen_only=True)
+                self.send_page("seen" if admin else "ro")
             elif path == "/api/status":
                 self.send_json(dict(boot=BOOT_ID))
-            elif path in self.SEEN_API:
+            elif admin or path in self.SEEN_API:
                 Handler.do_GET(self)
             else:
                 self.reply(404)
@@ -4864,6 +4868,8 @@ class IngressHandler(ScreenHandler, Handler):
     def do_POST(self):
         if not self.guard():
             return
+        if self.path.startswith("/vus/") and self.is_admin():  # classement, photo personnelle et suppression depuis « Avions vus »
+            self.path = "/admin" + self.path[len("/vus"):]
         if not self.path.startswith("/admin/"):
             return self.reply(404)
         if self.to_admin():

@@ -1491,14 +1491,14 @@ Flight display peut aussi tourner entièrement dans Home Assistant, comme applic
 | Élément | Fonctionnement |
 |---|---|
 | Plan | Entrée « Flight display » de la barre latérale, visible par tous les utilisateurs de Home Assistant. |
-| Administration | Icône en haut à droite du plan, au mouvement de la souris ou au toucher ; réservée aux administrateurs de Home Assistant. « ‹ Plan » ramène au plan. |
-| Avions vus | Pour les autres utilisateurs, la même icône ouvre seulement la page « Avions vus », en lecture : Direct, Historique, filtres et fiches, sans classement, photo personnelle, suppression ni réglage. |
+| Avions vus | Icône d'avion en haut à droite du plan, au mouvement de la souris ou au toucher : Direct, Historique, filtres et fiches. Les administrateurs de Home Assistant peuvent aussi classer un avion, ajouter une photo personnelle ou supprimer un avion ; les autres utilisateurs consultent seulement. |
+| Réglages | Icône en forme d'engrenage, à côté de la précédente ; réservée aux administrateurs. Il n'y a pas d'onglet Pilotage : la coupure du son, le volume et le test du son sont dans « Alerte de proximité ». « ‹ Plan » ramène au plan. |
 | Son des alertes | Joué par le navigateur, après un clic sur « Activer le son des alertes ». |
 | Données | Réglages, carte, historique et photos dans le dossier `/data` de l'application : conservés pendant les mises à jour et inclus dans les sauvegardes de Home Assistant (sauf les photos en cache). |
 | Mises à jour | Proposées par Home Assistant (Paramètres, Applications, Flight display). |
 | Absent | Tout ce qui dépend du Raspberry Pi : veille et planning de l'écran, extinction, température, ports, mot de passe, mise à jour par GitHub. |
 
-**Reprendre la configuration d'un Raspberry Pi** : dans son administration (Réglages, Sauvegarde), téléchargez une sauvegarde avec les mots de passe et la clé CARTO, restaurez-la au même endroit dans l'application, puis relancez le programme. L'historique des avions et les photos personnelles ne sont pas repris. MQTT est désactivé à la reprise, pour que les deux installations ne publient pas sur les mêmes sujets.
+**Reprendre la configuration d'un Raspberry Pi** : dans son administration (Réglages, Sauvegarde), téléchargez une sauvegarde avec les mots de passe et la clé CARTO, restaurez-la dans les réglages de l'application (Sauvegarde), puis relancez le programme. L'historique des avions et les photos personnelles ne sont pas repris. MQTT est désactivé à la reprise, pour que les deux installations ne publient pas sur les mêmes sujets.
 
 **Essayer une version non publiée** : `bash homeassistant/local_build.sh DOSSIER VERSION` prépare un dossier à copier dans `/local_apps/flightdisplay` de Home Assistant ; l'application apparaît ensuite dans la boutique, parmi les applications locales.
 

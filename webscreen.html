@@ -7,13 +7,13 @@ canvas{display:block;width:100vw;height:100vh}
 #s{position:fixed;right:14px;top:14px;z-index:5;background:#1c2530;color:#cfe0f5;border:1px solid #3c4655;border-radius:4px;padding:8px 12px;font:14px system-ui,sans-serif;cursor:pointer;display:none}
 #s:hover{background:#26323f}
 #m{position:fixed;left:0;right:0;top:45%;text-align:center;color:#8a9db6;font:16px system-ui,sans-serif;display:none;padding:0 20px}
-/* Home Assistant : icône des paramètres, visible au mouvement de la souris ou au toucher ; le bouton du son se décale pour lui laisser la place */
-#g{position:fixed;right:14px;top:14px;z-index:6;width:44px;height:44px;padding:0;display:none;align-items:center;justify-content:center;background:#1c2530;color:#cfe0f5;border:1px solid #3c4655;border-radius:50%;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s}
-#g:hover{background:#26323f}
-.adm #g{display:flex}.adm #s{right:70px;top:17px}
-.adm.show #g,#g:focus-visible{opacity:1;pointer-events:auto}
+/* Home Assistant : icônes « Avions vus » (#v) et des paramètres (#g, administrateurs), visibles au mouvement de la souris ou au toucher ; le bouton du son se décale */
+#g,#v{position:fixed;right:14px;top:14px;z-index:6;width:44px;height:44px;padding:0;display:none;align-items:center;justify-content:center;background:#1c2530;color:#cfe0f5;border:1px solid #3c4655;border-radius:50%;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s}
+#g:hover,#v:hover{background:#26323f}
+.ha #v,.adm #g{display:flex}.ha #s{right:70px;top:17px}.adm #v{right:66px}.adm #s{right:122px}
+.ha.show #v,.adm.show #g,#g:focus-visible,#v:focus-visible{opacity:1;pointer-events:auto}
 </style></head>
-<body><canvas id="c"></canvas><div id="m">__MSG__</div><button id="s">&#128266; __SND__</button><button id="g"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.7l-2-3.4a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.5l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.4a.5.5 0 0 0 .1.7L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.7l2 3.4c.1.2.4.3.6.2l2.5-1a7.3 7.3 0 0 0 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.3 0 .5-.2.5-.5l.4-2.6a7.3 7.3 0 0 0 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.4a.5.5 0 0 0-.1-.7zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
+<body><canvas id="c"></canvas><div id="m">__MSG__</div><button id="s">&#128266; __SND__</button><button id="v"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></button><button id="g"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.7l-2-3.4a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.5l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.4a.5.5 0 0 0 .1.7L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.7l2 3.4c.1.2.4.3.6.2l2.5-1a7.3 7.3 0 0 0 1.7 1l.4 2.6c0 .3.2.5.5.5h4c.3 0 .5-.2.5-.5l.4-2.6a7.3 7.3 0 0 0 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.4a.5.5 0 0 0-.1-.7zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
 <script>
 // Ecran web : la même vue que l'écran du Pi, redessinée ici en HTML5 (canvas) à partir de /scene.json (un petit fichier par seconde).
 // Le dessin suit celui du programme d'affichage (main.py) et s'adapte à la taille de la fenêtre : tout est redimensionné, nettement.
@@ -45,18 +45,20 @@ function onChime(c) {
   chimeN = c.n;
 }
 
-// Dans l'application Home Assistant, une icône ouvre l'administration (administrateurs) ou la page « Avions vus » seule (autres utilisateurs).
+// Dans l'application Home Assistant : une icône ouvre la page « Avions vus », une autre les réglages (administrateurs seulement).
 // HA vaut null sur un Raspberry Pi.
 const HA = __HA__;
 if (HA) {
-  const g = document.getElementById('g'), rt = document.documentElement; let tm = null;
-  const show = ms => { rt.classList.add('show'); clearTimeout(tm); tm = setTimeout(() => { if (g.matches(':hover')) show(ms); else rt.classList.remove('show'); }, ms); };
-  rt.classList.add('adm'); g.title = HA.label; g.setAttribute('aria-label', HA.label);
+  const g = document.getElementById('g'), v = document.getElementById('v'), rt = document.documentElement; let tm = null;
+  const show = ms => { rt.classList.add('show'); clearTimeout(tm); tm = setTimeout(() => { if (g.matches(':hover') || v.matches(':hover')) show(ms); else rt.classList.remove('show'); }, ms); };
+  rt.classList.add('ha'); if (HA.admin) rt.classList.add('adm');
+  for (const [b, label, url] of [[v, HA.seen, 'vus/'], [g, HA.label, 'admin/']]) {
+    b.title = label; b.setAttribute('aria-label', label); b.onclick = () => { location.href = url; };
+    b.addEventListener('dblclick', e => e.stopPropagation());
+  }
   addEventListener('pointermove', e => { if (e.pointerType !== 'touch') show(2500); });
   addEventListener('pointerdown', e => show(e.pointerType === 'touch' ? 5000 : 2500));
   rt.addEventListener('mouseleave', () => { clearTimeout(tm); rt.classList.remove('show'); });
-  g.addEventListener('dblclick', e => e.stopPropagation());
-  g.onclick = () => { location.href = HA.admin ? 'admin/' : 'vus/'; };
 }
 
 function fit() { const d = window.devicePixelRatio || 1; cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); }

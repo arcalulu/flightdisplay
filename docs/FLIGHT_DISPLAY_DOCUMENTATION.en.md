@@ -1491,14 +1491,14 @@ Flight display can also run entirely inside Home Assistant, as an app (formerly 
 | Item | How it works |
 |---|---|
 | Map | "Flight display" entry in the sidebar, visible to all Home Assistant users. |
-| Administration | Icon at the top right of the map, on mouse movement or touch; for Home Assistant administrators only. "‹ Map" goes back to the map. |
-| Aircraft seen | For the other users, the same icon only opens the "Aircraft seen" page, read-only: Live, History, filters and aircraft cards, without classification, personal photo, deletion or settings. |
+| Aircraft seen | Plane icon at the top right of the map, on mouse movement or touch: Live, History, filters and aircraft cards. Home Assistant administrators can also classify an aircraft, add a personal photo or delete an aircraft; the other users can only look. |
+| Settings | Gear icon next to it, for administrators only. There is no Control tab: mute, volume and sound test are in "Proximity alert". "‹ Map" goes back to the map. |
 | Alert sound | Played by the browser, after a click on "Turn on alert sound". |
 | Data | Settings, map, history and photos in the app's `/data` folder: kept during updates and included in Home Assistant backups (except cached photos). |
 | Updates | Offered by Home Assistant (Settings, Apps, Flight display). |
 | Not included | Everything that depends on the Raspberry Pi: screen sleep and schedule, shutdown, temperature, ports, password, update from GitHub. |
 
-**Bringing over the configuration of a Raspberry Pi**: in its administration (Settings, Backup), download a backup with the passwords and the CARTO key, restore it in the same place in the app, then restart the program. The aircraft history and personal photos are not brought over. MQTT is turned off by the restore, so that the two installations do not publish on the same topics.
+**Bringing over the configuration of a Raspberry Pi**: in its administration (Settings, Backup), download a backup with the passwords and the CARTO key, restore it in the settings of the app (Backup), then restart the program. The aircraft history and personal photos are not brought over. MQTT is turned off by the restore, so that the two installations do not publish on the same topics.
 
 **Trying an unpublished version**: `bash homeassistant/local_build.sh FOLDER VERSION` prepares a folder to copy to `/local_apps/flightdisplay` in Home Assistant; the app then appears in the store, among the local apps.
 

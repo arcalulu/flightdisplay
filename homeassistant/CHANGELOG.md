@@ -2,7 +2,8 @@
 
 ## 1.21.0
 
-- Les utilisateurs de Home Assistant qui ne sont pas administrateurs peuvent ouvrir la page « Avions vus » avec l'icône du plan, en lecture seule.
+- Deux icônes sur le plan : « Avions vus » pour tous les utilisateurs (en lecture seule pour ceux qui ne sont pas administrateurs), et les réglages pour les administrateurs.
+- L'onglet Pilotage disparaît : la coupure du son, le volume et le test du son sont dans les réglages, page « Alerte de proximité ».
 
 ## 1.20.0
 
