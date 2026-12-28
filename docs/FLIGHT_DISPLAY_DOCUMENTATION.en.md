@@ -1492,6 +1492,7 @@ Flight display can also run entirely inside Home Assistant, as an app (formerly 
 |---|---|
 | Map | "Flight display" entry in the sidebar, visible to all Home Assistant users. |
 | Administration | Icon at the top right of the map, on mouse movement or touch; for Home Assistant administrators only. "‹ Map" goes back to the map. |
+| Aircraft seen | For the other users, the same icon only opens the "Aircraft seen" page, read-only: Live, History, filters and aircraft cards, without classification, personal photo, deletion or settings. |
 | Alert sound | Played by the browser, after a click on "Turn on alert sound". |
 | Data | Settings, map, history and photos in the app's `/data` folder: kept during updates and included in Home Assistant backups (except cached photos). |
 | Updates | Offered by Home Assistant (Settings, Apps, Flight display). |

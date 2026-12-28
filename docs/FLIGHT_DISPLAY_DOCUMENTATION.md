@@ -1492,6 +1492,7 @@ Flight display peut aussi tourner entièrement dans Home Assistant, comme applic
 |---|---|
 | Plan | Entrée « Flight display » de la barre latérale, visible par tous les utilisateurs de Home Assistant. |
 | Administration | Icône en haut à droite du plan, au mouvement de la souris ou au toucher ; réservée aux administrateurs de Home Assistant. « ‹ Plan » ramène au plan. |
+| Avions vus | Pour les autres utilisateurs, la même icône ouvre seulement la page « Avions vus », en lecture : Direct, Historique, filtres et fiches, sans classement, photo personnelle, suppression ni réglage. |
 | Son des alertes | Joué par le navigateur, après un clic sur « Activer le son des alertes ». |
 | Données | Réglages, carte, historique et photos dans le dossier `/data` de l'application : conservés pendant les mises à jour et inclus dans les sauvegardes de Home Assistant (sauf les photos en cache). |
 | Mises à jour | Proposées par Home Assistant (Paramètres, Applications, Flight display). |

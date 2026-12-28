@@ -4,6 +4,7 @@
 
 - **Le plan** s'ouvre avec l'entrée « Flight display » de la barre latérale. Si elle n'apparaît pas, activez « Afficher dans la barre latérale » sur la page de l'application.
 - **Les paramètres** : bougez la souris sur le plan (ou touchez l'écran), une icône apparaît en haut à droite. Elle ouvre l'administration, réservée aux administrateurs de Home Assistant. Le bouton « ‹ Plan » ramène au plan.
+- **Les avions vus** : pour les utilisateurs qui ne sont pas administrateurs, la même icône ouvre seulement la page « Avions vus », sans rien pouvoir modifier.
 - **Le son des alertes** est joué par le navigateur. Il faut cliquer une fois sur « Activer le son des alertes ».
 
 ## Première configuration
@@ -27,4 +28,4 @@ L'application n'a pas d'écran physique : la veille et le planning de l'écran, 
 
 ## English summary
 
-Open **Flight display** in the sidebar to see the map. Move the mouse (or touch the screen): a settings icon appears at the top right, for Home Assistant administrators only. To bring over a Raspberry Pi, export a backup from its administration (Settings, Backup) and restore it here. Updates are offered by Home Assistant and keep all your data.
+Open **Flight display** in the sidebar to see the map. Move the mouse (or touch the screen): a settings icon appears at the top right. It opens the administration for Home Assistant administrators, and only the "Aircraft seen" page, read-only, for the other users. To bring over a Raspberry Pi, export a backup from its administration (Settings, Backup) and restore it here. Updates are offered by Home Assistant and keep all your data.
