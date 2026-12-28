@@ -35,6 +35,7 @@ From this page, you can:
 ## And also
 
 - Multilingual: French and English, for the interface and for the screen; other languages can be added with a simple file (`lang` folder).
+- **Home Assistant app**: the same map and administration in the Home Assistant sidebar, without a Raspberry Pi or a dedicated screen ([documentation](docs/FLIGHT_DISPLAY_DOCUMENTATION.en.md), section 11.4).
 - **Home Assistant** integration through MQTT (screen, sound, volume, temperature, aircraft in flight / on the ground / in the alert zone, active alert, frames per second, CPU, memory, disk).
 
 ## Important notice

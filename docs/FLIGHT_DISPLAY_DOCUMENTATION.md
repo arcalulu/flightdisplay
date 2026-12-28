@@ -19,7 +19,7 @@ Cette documentation couvre l'installation automatique en une commande, l'install
 8. Référence de `config.ini`
 9. Fonctionnement de l'affichage
 10. Référence de webadmin (réglages de l'interface web en 10.2)
-11. MQTT et Home Assistant
+11. MQTT et Home Assistant (application Home Assistant en 11.4)
 12. Maintenance
 13. Dépannage
 14. Désinstallation
@@ -223,6 +223,8 @@ Le mot de passe de webadmin, la clé CARTO et les identifiants MQTT sont stocké
 | `webadmin.py` | Serveur web d'administration (bibliothèque standard Python). |
 | `webadmin_mqtt.py` | Pont MQTT / Home Assistant, chargé par webadmin. |
 | `webadmin_update.py` | Mises à jour depuis GitHub (onglet « Mises à jour »), chargé par webadmin. |
+| `webadmin_ha.py` | Application Home Assistant (section 11.4), chargé par webadmin ; sans effet sur un Raspberry Pi. |
+| `homeassistant/`, `repository.yaml` | Fabrication de l'application Home Assistant ; inutilisés sur un Raspberry Pi. |
 | `i18n.py` et dossier `lang/` | Traductions (français, anglais) partagées par le programme d'affichage et webadmin. |
 | `install.sh` | Installeur automatique en une commande. |
 | `/usr/local/bin/flight-screen` | Script root de veille et réveil de l'écran (créé par l'étape 9 de `install.sh`). |
@@ -276,7 +278,7 @@ Adaptez ces valeurs si vous en choisissez d'autres.
 - Un ordinateur avec Raspberry Pi Imager et un client SSH.
 - Une clé API CARTO, nécessaire pour construire la carte (le script télécharge le fond de carte vectoriel CARTO avec cette clé). Elle est gratuite pour un usage personnel et se demande sur `https://carto.com/basemaps/apikey/` : voir le README pour le pas à pas.
 - Si vous utilisez Home Assistant : un serveur MQTT (par exemple Mosquitto) et ses identifiants.
-- Pour l'installation manuelle : les fichiers du projet (`main.py`, `build_map_vector.py`, `config.ini.example`, `webadmin.py`, `webadmin_mqtt.py`, `webadmin_update.py`, `sources.py`, `i18n.py`, le dossier `lang`, `requirements.txt`), soit par `git clone https://github.com/arcalulu/flightdisplay.git`, soit copiés depuis un ordinateur.
+- Pour l'installation manuelle : les fichiers du projet (`main.py`, `build_map_vector.py`, `config.ini.example`, `webadmin.py`, `webadmin_mqtt.py`, `webadmin_update.py`, `webadmin_ha.py`, `sources.py`, `i18n.py`, le dossier `lang`, `requirements.txt`), soit par `git clone https://github.com/arcalulu/flightdisplay.git`, soit copiés depuis un ordinateur.
 
 ---
 
@@ -384,7 +386,7 @@ Au lieu du `git clone`, créez le dossier et copiez les fichiers depuis votre or
 
 ```
 mkdir -p ~/flightdisplay
-scp -r main.py build_map_vector.py config.ini.example webadmin.py webadmin_mqtt.py webadmin_update.py sources.py i18n.py lang requirements.txt flightdisplay@flightradarpi.local:~/flightdisplay/
+scp -r main.py build_map_vector.py config.ini.example webadmin.py webadmin_mqtt.py webadmin_update.py webadmin_ha.py sources.py i18n.py lang requirements.txt flightdisplay@flightradarpi.local:~/flightdisplay/
 ```
 
 Puis créez l'environnement Python comme en 4.1. Cette méthode désactive les mises à jour depuis webadmin (le dossier n'est pas un dépôt Git). Le fichier `types_extra.txt` est optionnel : il se crée depuis webadmin (section 9.8).
@@ -728,7 +730,7 @@ journalctl -u flightadmin -n 50 --no-pager
 ### 7.3 Redémarrer ou mettre à jour webadmin
 
 - Depuis l'interface : un changement de port ou d'adresse d'écoute redémarre webadmin à l'enregistrement et rouvre la page et rouvre la page (sur le nouveau port si besoin).
-- En ligne de commande, après avoir remplacé `webadmin.py`, `webadmin_mqtt.py`, `webadmin_update.py`, `sources.py`, `i18n.py` ou un fichier de `lang/` : `sudo systemctl restart flightadmin`.
+- En ligne de commande, après avoir remplacé `webadmin.py`, `webadmin_mqtt.py`, `webadmin_update.py`, `webadmin_ha.py`, `sources.py`, `i18n.py` ou un fichier de `lang/` : `sudo systemctl restart flightadmin`.
 - Depuis l'onglet Mises à jour (12.1), webadmin se redémarre tout seul à la fin de la mise à jour.
 
 ---
@@ -1080,6 +1082,7 @@ Catégories valides : `narrow`, `wide`, `quad`, `regional`, `turbo`, `light`, `u
 | `PYGAME_HIDE_SUPPORT_PROMPT=1` | Masque le message d'accueil de pygame. |
 | `SDL_VIDEODRIVER`, `SDL_RENDER_DRIVER` | Définis automatiquement (`kmsdrm`, `opengles2`) sur Linux sans bureau, sauf si déjà présents. |
 | `SDL_AUDIODRIVER` | Défini à `dummy` seulement si `[alert] sound = false`. Ne pas le définir autrement. |
+| `FLIGHTDISPLAY_HA=1` | Mode Home Assistant (section 11.4), défini par l'application. Ne pas le définir sur un Raspberry Pi. |
 | `WEBADMIN_INI` | Chemin alternatif du fichier de réglages lu par webadmin (par défaut `config.ini`). |
 
 ### 9.10 Sources des avions (Flightradar24, tar1090, services en ligne)
@@ -1481,6 +1484,23 @@ automation:
 
 Le volume et le son restent réglables pendant la veille de l'écran : les valeurs s'appliqueront au réveil.
 
+### 11.4 Application Home Assistant (sans Raspberry Pi)
+
+Flight display peut aussi tourner entièrement dans Home Assistant, comme application (anciennement « module complémentaire »), sans Raspberry Pi ni écran dédié. Il faut une installation avec le Superviseur (Home Assistant OS), sur un processeur 64 bits (`amd64` ou `aarch64`).
+
+| Élément | Fonctionnement |
+|---|---|
+| Plan | Entrée « Flight display » de la barre latérale, visible par tous les utilisateurs de Home Assistant. |
+| Administration | Icône en haut à droite du plan, au mouvement de la souris ou au toucher ; réservée aux administrateurs de Home Assistant. « ‹ Plan » ramène au plan. |
+| Son des alertes | Joué par le navigateur, après un clic sur « Activer le son des alertes ». |
+| Données | Réglages, carte, historique et photos dans le dossier `/data` de l'application : conservés pendant les mises à jour et inclus dans les sauvegardes de Home Assistant (sauf les photos en cache). |
+| Mises à jour | Proposées par Home Assistant (Paramètres, Applications, Flight display). |
+| Absent | Tout ce qui dépend du Raspberry Pi : veille et planning de l'écran, extinction, température, ports, mot de passe, mise à jour par GitHub. |
+
+**Reprendre la configuration d'un Raspberry Pi** : dans son administration (Réglages, Sauvegarde), téléchargez une sauvegarde avec les mots de passe et la clé CARTO, restaurez-la au même endroit dans l'application, puis relancez le programme. L'historique des avions et les photos personnelles ne sont pas repris. MQTT est désactivé à la reprise, pour que les deux installations ne publient pas sur les mêmes sujets.
+
+**Essayer une version non publiée** : `bash homeassistant/local_build.sh DOSSIER VERSION` prépare un dossier à copier dans `/local_apps/flightdisplay` de Home Assistant ; l'application apparaît ensuite dans la boutique, parmi les applications locales.
+
 ---
 
 ## 12. Maintenance
@@ -1508,7 +1528,7 @@ Vos réglages (`config.ini`) ne sont pas versionnés et restent intacts. Si la m
 
 Si `git pull` refuse de s'exécuter parce que des fichiers ont été modifiés à la main, voir ce qui diffère avec `git status`, puis écarter les modifications (`git checkout <fichier>`) ou les mettre de côté (`git stash`). `config.ini` n'est jamais concerné : il n'est pas suivi par Git.
 
-Avec une installation par copie de fichiers : recopier tous les fichiers du projet (`main.py`, `webadmin.py`, `webadmin_mqtt.py`, `webadmin_update.py`, `sources.py`, `i18n.py`, le dossier `lang`...) depuis l'ordinateur, puis `fd restart` et `sudo systemctl restart flightadmin`.
+Avec une installation par copie de fichiers : recopier tous les fichiers du projet (`main.py`, `webadmin.py`, `webadmin_mqtt.py`, `webadmin_update.py`, `webadmin_ha.py`, `sources.py`, `i18n.py`, le dossier `lang`...) depuis l'ordinateur, puis `fd restart` et `sudo systemctl restart flightadmin`.
 
 ### 12.2 Publier une version (mainteneur)
 

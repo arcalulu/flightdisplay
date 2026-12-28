@@ -35,6 +35,7 @@ Depuis cette page, vous pouvez :
 ## Et aussi
 
 - Multilingue : français et anglais, pour l'interface comme pour l'écran ; d'autres langues s'ajoutent avec un simple fichier (dossier `lang`).
+- **Application Home Assistant** : le même plan et la même administration dans la barre latérale de Home Assistant, sans Raspberry Pi ni écran dédié ([documentation](docs/FLIGHT_DISPLAY_DOCUMENTATION.md), section 11.4).
 - Intégration **Home Assistant** par MQTT (écran, son, volume, température, avions en vol / au sol / dans la zone d'alerte, alerte en cours, images par seconde, CPU, mémoire, disque).
 
 ## Avertissement important
