@@ -1107,6 +1107,7 @@
   "programme arrêté": "program stopped",
   "Désactivé par le réglage « Son » de cette page": "Turned off by the \"Sound\" setting of this page",
   "Carillon joué par les navigateurs où le plan est ouvert et le son activé": "Chime played by the browsers where the map is open and the sound turned on",
+  "Quitter le plein écran": "Exit full screen",
   "Paramètres": "Settings",
   "Espace disque de Home Assistant et photos de JetPhotos conservées dans le cache. Sans nettoyage automatique, le programme supprime lui-même les photos de plus de 3 jours à son démarrage ; avec le nettoyage automatique, seules les plus anciennes sont supprimées quand le quota est dépassé. Une photo effacée est retéléchargée quand elle est de nouveau nécessaire.": "Home Assistant disk space and JetPhotos photos kept in the cache. Without automatic cleaning, the program itself deletes photos older than 3 days when it starts; with automatic cleaning, only the oldest ones are deleted when the quota is exceeded. A deleted photo is downloaded again when it is needed.",
   "Nombre d'avions gardés dans la page « Avions vus » : au-delà, les plus anciens sont supprimés. Un historique plus long ralentit la page. Le changement demande de relancer le programme.": "Number of aircraft kept in the \"Aircraft seen\" page: beyond that, the oldest are deleted. A longer history slows down the page. The change requires restarting the program.",

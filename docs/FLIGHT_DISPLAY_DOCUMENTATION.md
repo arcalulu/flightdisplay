@@ -1491,6 +1491,7 @@ Flight display peut aussi tourner entièrement dans Home Assistant, comme applic
 | Élément | Fonctionnement |
 |---|---|
 | Plan | Entrée « Flight display » de la barre latérale, visible par tous les utilisateurs de Home Assistant. |
+| Plein écran | Icône à gauche de l'avion, pour tous les utilisateurs : le plan couvre toute la fenêtre, sans le menu de Home Assistant. La même icône, un double-clic sur le plan ou la touche Échap ramènent à l'affichage normal. Si le navigateur ne propose pas le plein écran (iPhone, application mobile), le plan est agrandi par-dessus la page de Home Assistant ; si cela aussi est impossible, l'icône disparaît. |
 | Avions vus | Icône d'avion en haut à droite du plan, au mouvement de la souris ou au toucher : Direct, Historique, filtres et fiches. Les administrateurs de Home Assistant peuvent aussi classer un avion, ajouter une photo personnelle ou supprimer un avion ; les autres utilisateurs consultent seulement. |
 | Réglages | Icône en forme d'engrenage, à côté de la précédente ; réservée aux administrateurs. Il n'y a pas d'onglet Pilotage : la coupure du son, le volume et le test du son sont dans « Alerte de proximité ». « ‹ Plan » ramène au plan. |
 | Son des alertes | Joué par le navigateur, après un clic sur « Activer le son des alertes ». |

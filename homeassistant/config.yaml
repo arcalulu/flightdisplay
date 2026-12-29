@@ -1,7 +1,7 @@
 name: Flight display
 # Même numéro que la version de Flight display : l'étiquette vX.Y.Z du dépôt donne le code à installer (voir Dockerfile).
 # Un correctif propre à cette application peut ajouter un suffixe : 1.20.0-1 utilise toujours l'étiquette v1.20.0.
-version: "1.21.0"
+version: "1.22.0"
 slug: flightdisplay
 description: Les avions qui passent au-dessus de chez vous, en direct sur un plan
 url: https://github.com/arcalulu/flightdisplay

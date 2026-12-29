@@ -1491,6 +1491,7 @@ Flight display can also run entirely inside Home Assistant, as an app (formerly 
 | Item | How it works |
 |---|---|
 | Map | "Flight display" entry in the sidebar, visible to all Home Assistant users. |
+| Full screen | Icon to the left of the plane, for all users: the map covers the whole window, without the Home Assistant menu. The same icon, a double-click on the map or the Esc key go back to the normal view. If the browser has no full screen (iPhone, mobile app), the map is enlarged over the Home Assistant page; if that is not possible either, the icon disappears. |
 | Aircraft seen | Plane icon at the top right of the map, on mouse movement or touch: Live, History, filters and aircraft cards. Home Assistant administrators can also classify an aircraft, add a personal photo or delete an aircraft; the other users can only look. |
 | Settings | Gear icon next to it, for administrators only. There is no Control tab: mute, volume and sound test are in "Proximity alert". "‹ Map" goes back to the map. |
 | Alert sound | Played by the browser, after a click on "Turn on alert sound". |

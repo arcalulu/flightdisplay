@@ -3,6 +3,7 @@
 ## Utilisation
 
 - **Le plan** s'ouvre avec l'entrée « Flight display » de la barre latérale. Si elle n'apparaît pas, activez « Afficher dans la barre latérale » sur la page de l'application.
+- **Le plein écran** : bougez la souris sur le plan (ou touchez l'écran), puis cliquez sur l'icône à gauche de l'avion. La même icône ou la touche Échap ramènent à l'affichage normal.
 - **Les avions vus** : bougez la souris sur le plan (ou touchez l'écran), puis cliquez sur l'icône d'avion en haut à droite. Tous les utilisateurs peuvent consulter cette page ; seuls les administrateurs de Home Assistant peuvent classer ou supprimer un avion, ou ajouter une photo.
 - **Les réglages** : l'icône en forme d'engrenage, à côté, réservée aux administrateurs. Le bouton « ‹ Plan » ramène au plan.
 - **Le son des alertes** est joué par le navigateur. Il faut cliquer une fois sur « Activer le son des alertes ». Le volume et la coupure du son sont dans les réglages, page « Alerte de proximité ».
@@ -28,4 +29,4 @@ L'application n'a pas d'écran physique ni d'onglet Pilotage : la veille et le p
 
 ## English summary
 
-Open **Flight display** in the sidebar to see the map. Move the mouse (or touch the screen): two icons appear at the top right. The plane opens the "Aircraft seen" page, for everyone (read-only unless you are a Home Assistant administrator). The gear opens the settings, for administrators only. To bring over a Raspberry Pi, export a backup from its administration (Settings, Backup) and restore it here. Updates are offered by Home Assistant and keep all your data.
+Open **Flight display** in the sidebar to see the map. Move the mouse (or touch the screen): icons appear at the top right. The first one shows the map in full screen (same icon or Esc to leave). The plane opens the "Aircraft seen" page, for everyone (read-only unless you are a Home Assistant administrator). The gear opens the settings, for administrators only. To bring over a Raspberry Pi, export a backup from its administration (Settings, Backup) and restore it here. Updates are offered by Home Assistant and keep all your data.

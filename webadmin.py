@@ -4835,7 +4835,7 @@ class IngressHandler(ScreenHandler, Handler):
         return webadmin_ha.is_admin(self.headers.get("X-Remote-User-Id"))
 
     def ha_page(self):
-        return json.dumps(dict(admin=self.is_admin(), label=tr("Paramètres"), seen=tr("Avions vus"))).encode("utf-8")
+        return json.dumps(dict(admin=self.is_admin(), label=tr("Paramètres"), seen=tr("Avions vus"), fs=[tr("Plein écran"), tr("Quitter le plein écran")])).encode("utf-8")
 
     def to_admin(self):
         """Retire le prefixe /admin de l'adresse ; False (et reponse envoyee) si l'utilisateur n'est pas administrateur."""
