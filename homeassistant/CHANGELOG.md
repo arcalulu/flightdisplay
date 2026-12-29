@@ -3,6 +3,8 @@
 ## 1.22.0
 
 - Bouton plein écran sur le plan, pour tous les utilisateurs : le plan couvre toute la fenêtre, sans le menu de Home Assistant. Le même bouton ou la touche Échap pour revenir.
+- Plus aucun son dans l'application : le bouton « Activer le son des alertes », les réglages de son et les entités MQTT « Son des alertes » et « Volume des alertes » disparaissent. L'alerte visuelle reste.
+- Entité MQTT « Avions dans la zone d'alerte » plus fiable pour les automatisations : publiée dans la seconde, et remise à 0 quand les sources d'avions ne répondent plus.
 
 ## 1.21.0
 

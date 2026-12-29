@@ -1493,13 +1493,14 @@ Flight display can also run entirely inside Home Assistant, as an app (formerly 
 | Map | "Flight display" entry in the sidebar, visible to all Home Assistant users. |
 | Full screen | Icon to the left of the plane, for all users: the map covers the whole window, without the Home Assistant menu. The same icon, a double-click on the map or the Esc key go back to the normal view. If the browser has no full screen (iPhone, mobile app), the map is enlarged over the Home Assistant page; if that is not possible either, the icon disappears. |
 | Aircraft seen | Plane icon at the top right of the map, on mouse movement or touch: Live, History, filters and aircraft cards. Home Assistant administrators can also classify an aircraft, add a personal photo or delete an aircraft; the other users can only look. |
-| Settings | Gear icon next to it, for administrators only. There is no Control tab: mute, volume and sound test are in "Proximity alert". "‹ Map" goes back to the map. |
-| Alert sound | Played by the browser, after a click on "Turn on alert sound". |
+| Settings | Gear icon next to it, for administrators only. There is no Control tab. "‹ Map" goes back to the map. |
+| Proximity alert | Visual only (red tint, priority card): the app plays no sound and has no sound setting. For a sound or a notification, use an automation on the "Aircraft in the alert zone" entity. |
+| MQTT | Entities: aircraft in flight, on the ground and in the alert zone, alert active, program running. They are published even if nobody has the map open, within a second of a change. If the aircraft sources stop responding, the zone goes back to 0 after about 40 seconds; if the program is stopped, the counters become "unknown". |
 | Data | Settings, map, history and photos in the app's `/data` folder: kept during updates and included in Home Assistant backups (except cached photos). |
 | Updates | Offered by Home Assistant (Settings, Apps, Flight display). |
 | Not included | Everything that depends on the Raspberry Pi: screen sleep and schedule, shutdown, temperature, ports, password, update from GitHub. |
 
-**Bringing over the configuration of a Raspberry Pi**: in its administration (Settings, Backup), download a backup with the passwords and the CARTO key, restore it in the settings of the app (Backup), then restart the program. The aircraft history and personal photos are not brought over. MQTT is turned off by the restore, so that the two installations do not publish on the same topics.
+**Bringing over the configuration of a Raspberry Pi**: in its administration (Settings, Backup), download a backup with the passwords and the CARTO key, restore it in the settings of the app (Backup), then restart the program. The aircraft history and personal photos are not brought over. MQTT is turned off by the restore, so that the two installations do not publish on the same topics. To keep MQTT on in both, give the app another topic prefix and another device name before turning it on.
 
 **Trying an unpublished version**: `bash homeassistant/local_build.sh FOLDER VERSION` prepares a folder to copy to `/local_apps/flightdisplay` in Home Assistant; the app then appears in the store, among the local apps.
 

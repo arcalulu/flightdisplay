@@ -1986,7 +1986,8 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/status":
                 s = sysinfo()
                 s.update(service=svc_state(), screen_off=screen_off(), build_running=build["running"], auth=bool(S.PASSWORD))
-                s.update(sound_state())
+                if not HA:  # l'application Home Assistant ne joue aucun son
+                    s.update(sound_state())
                 s["mqtt"] = MQTT.status
                 s["update_available"] = UPD.available()
                 s["update_can"] = UPD.can_update()
@@ -2147,7 +2148,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "requête trop grande"}, 413)
             body = json.loads(self.rfile.read(n) or b"{}")
             act = str(body.get("action", ""))
-            if HA and path in ("/api/screen", "/api/power", "/api/webscreen"):
+            if HA and path in ("/api/screen", "/api/power", "/api/webscreen", "/api/sound"):
                 raise ValueError("fonction du Raspberry Pi, sans objet dans Home Assistant")
             if path == "/api/settings":
                 res = apply_settings(body.get("changes") or {})
@@ -2835,10 +2836,9 @@ function li(title, sub, cls) {
   const r = el('div', 'li' + (cls ? ' ' + cls : '')), t = el('div', 'lt'), s = el('small', null, sub || '');
   t.append(el('b', null, title), s); r.append(t); return {r, sub: s};
 }
-const CTL = $('#ctl');  // commandes du son : dans Home Assistant, elles sont dans la page Alerte de proximité
 function buildHome() {
-  const box = CTL; box.innerHTML = ''; rows = {};
-  const p = li('Programme Flight Display', ''); const tp = toggle(false, onProg); p.r.append(tp.label); rows.prog = {...p, t: tp}; if (!HA) box.append(p.r);
+  const box = $('#ctl'); box.innerHTML = ''; rows = {};
+  const p = li('Programme Flight Display', ''); const tp = toggle(false, onProg); p.r.append(tp.label); rows.prog = {...p, t: tp}; box.append(p.r);
   const s = li('Écran', ''); const ts = toggle(true, onScreen); s.r.append(ts.label); rows.screen = {...s, t: ts}; const scr = $('#ctlScreen'); scr.innerHTML = ''; scr.append(s.r);
   const wsr = li('Écran web', ''); const tw = toggle(false, onWebScreen); wsr.r.append(tw.label); rows.web = {...wsr, t: tw}; scr.append(wsr.r);
   const sc = li('Planning de l\'écran', ''); const eb = el('button', 'b s', 'Modifier'); eb.onclick = () => { go('cfg'); curCat = 'schedule'; renderMenu(); renderCat(); }; sc.r.append(eb); sc.r.style.display = 'none'; rows.sched = sc; scr.append(sc.r);
@@ -2955,7 +2955,7 @@ async function pollStatus() {
       rows.screen.sub.textContent = s.screen_off ? (s.helper_old ? tl("En veille. Le script de veille est ancien : relancez l'installeur pour que le programme continue de tourner") : tl('En veille : le programme continue de suivre les avions sans rafraîchir l\'image')) : tl('Allumé');
       if (!rows.sound.t.input.disabled) rows.sound.t.input.checked = !s.muted && s.sound_enabled;
       rows.sound.t.input.disabled = !s.sound_enabled;
-      rows.sound.sub.textContent = !s.sound_enabled ? (HA ? 'Désactivé par le réglage « Son » de cette page' : 'Désactivé dans config.ini (alert, sound)') : (s.muted ? "Coupé : icône de haut-parleur barré à l'écran" : (HA ? 'Carillon joué par les navigateurs où le plan est ouvert et le son activé' : 'Carillon à chaque avion entrant dans la zone'));
+      rows.sound.sub.textContent = !s.sound_enabled ? 'Désactivé dans config.ini (alert, sound)' : (s.muted ? "Coupé : icône de haut-parleur barré à l'écran" : 'Carillon à chaque avion entrant dans la zone');
       rows.test.disabled = s.muted || !s.sound_enabled;
       if (!volDrag) { rows.vol.vol.value = Math.round(s.volume * 100); rows.vol.vl.textContent = Math.round(s.volume * 100) + ' %'; }
     }
@@ -3138,7 +3138,6 @@ function renderCatBase() {
     h.append(c, b); box.append(h);
   }
   if (cat.note) box.append(el('p', 'note', cat.note));
-  if (HA && cat.id === 'alert') { box.append(CTL); pollStatus(); }
   if (cat.id === 'server') { const w = el('div', 'hint', "Aucun mot de passe n'est défini : toute personne du réseau local peut piloter le Raspberry Pi. Définissez-en un ci-dessous."); w.id = 'authWarn'; w.style.display = (lastSt && !lastSt.auth) ? 'block' : 'none'; box.append(w); }  
   let only = null;
   if (cat.id === 'position') {  // deux onglets : la carte de l'écran du Pi, et celle de l'écran web (autre résolution possible)

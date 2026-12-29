@@ -15,7 +15,8 @@ except ImportError:
     paho = None
 
 
-HA_SKIP = ("screen", "temperature", "fps", "cpu", "memory", "disk")  # application Home Assistant : pas d'ecran, et le reste est deja connu de Home Assistant
+HA_SKIP = ("screen", "temperature", "fps", "cpu", "memory", "disk", "sound", "volume")  # application Home Assistant : ni ecran ni son, et le reste est deja connu de Home Assistant
+HA_REMOVED = (("switch", "sound"), ("number", "volume"))  # publiees par les versions 1.20 et 1.21 de l'application : une decouverte vide les supprime
 
 
 def parse_onoff(payload):
@@ -129,7 +130,7 @@ class Bridge:
             return
         self.status = "connecte"
         print("MQTT : connecté à", self.host, flush=True)
-        for sub in ("screen/set", "sound/set", "volume/set"):
+        for sub in () if webadmin_ha.HA else ("screen/set", "sound/set", "volume/set"):
             c.subscribe(self.t(sub), 0)
         c.subscribe(self.prefix + "/status", 0)
         self._announce()
@@ -182,8 +183,17 @@ class Bridge:
                 continue
             cfg.update(unique_id=f"{self.uid}_{key}", availability_topic=avail, device=dev)
             self._pub(f"{self.prefix}/{comp}/{self.uid}/{key}/config", json.dumps(cfg, ensure_ascii=False))
+        if webadmin_ha.HA:
+            for comp, key in HA_REMOVED:
+                self._pub(f"{self.prefix}/{comp}/{self.uid}/{key}/config", "")
 
     def collect(self):
+        if webadmin_ha.HA:
+            live = self.api["live"]()
+            d = {k: str(live[n]) if live else "None" for k, n in (("aircraft", "aircraft"), ("aircraft_ground", "ground"), ("aircraft_zone", "zone"))}  # None : etat « inconnu » dans Home Assistant
+            d["program"] = "ON" if self.api["service_active"]() else "OFF"
+            d["alert"] = "ON" if live and live["zone"] > 0 else "OFF"
+            return d
         si = self.api["sysinfo"]()
         ss = self.api["sound_state"]()
         d = {"screen": "OFF" if self.api["screen_off"]() else "ON",
@@ -222,7 +232,7 @@ class Bridge:
                 self.t_full = now
 
     def _loop(self, stop, client):
-        while not stop.wait(5):
+        while not stop.wait(1 if webadmin_ha.HA else 5):
             if self.status == "connecte" and client is self.client:
                 try:
                     self.publish_states()
@@ -246,7 +256,9 @@ class Bridge:
             if msg.topic == self.prefix + "/status":
                 if payload == "online":
                     self._announce()
-            elif msg.topic == self.t("screen/set") and not webadmin_ha.HA:
+            elif webadmin_ha.HA:
+                return  # aucune commande
+            elif msg.topic == self.t("screen/set"):
                 on = parse_onoff(payload)
                 if on is not None:
                     threading.Thread(target=self._set_screen, args=(on,), daemon=True).start()

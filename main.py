@@ -262,7 +262,7 @@ def scene_publish(now, vis, gnd, zone_ids, cur_key, corner, dist_of, msg, alert_
                              ph_text=tr("Photo indisponible") if d else tr("Chargement des détails..."))
                 break
     ground = dict(total=len(gnd), rows=[ground_row(s, d) for _, s, d in gnd[:G_MAX]]) if (GROUND_ON and gnd) else None
-    scene = dict(t=round(now, 2), cfg=scene_cfg(), air=air, panel=panel, ground=ground, zone=sorted(zone_ids), alert=bool(alert_visible), muted=bool(rt["muted"]), test=(tr("Test alerte de proximité") if now < ATEST["until"] else ""), chime=dict(n=CHIME_SEQ[0], vol=round(rt["volume"], 2), on=bool(ALERT_SOUND)), msg=msg)
+    scene = dict(t=round(now, 2), cfg=scene_cfg(), air=air, panel=panel, ground=ground, zone=sorted(zone_ids), alert=bool(alert_visible), muted=bool(rt["muted"]), test=(tr("Test alerte de proximité") if now < ATEST["until"] else ""), chime=None if HEADLESS else dict(n=CHIME_SEQ[0], vol=round(rt["volume"], 2), on=bool(ALERT_SOUND)), msg=msg)
     try:
         tmp = SCENE_FILE + f".{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
@@ -461,7 +461,7 @@ def rt_refresh(first=False):
     try:
         with open(RUNTIME_FILE, encoding="utf-8") as fh:
             d = json.load(fh)
-        rt["muted"] = bool(d.get("muted", False))
+        rt["muted"] = not HEADLESS and bool(d.get("muted", False))
         rt["webscreen"] = HEADLESS or bool(d.get("webscreen", False))  # ecran web active dans webadmin
         v = d.get("volume")
         rt["volume"] = max(0.0, min(1.0, float(v))) if isinstance(v, (int, float)) else ALERT_VOL
@@ -530,10 +530,10 @@ CHIME_SEQ = [0]  # compte les sons d'alerte : l'ecran web (navigateur) joue le m
 
 
 def play_alert():
-    if not ALERT_SOUND or rt["muted"]:
+    if HEADLESS or not ALERT_SOUND or rt["muted"]:  # dans Home Assistant : aucun son, l'alerte est visuelle et publiee en MQTT
         return
     CHIME_SEQ[0] += 1
-    if HEADLESS or _snd_busy[0]:  # sans ecran physique, seul le navigateur joue le carillon
+    if _snd_busy[0]:
         return
     _snd_busy[0] = True
 
@@ -1170,7 +1170,7 @@ def main_headless():
         rt_refresh()
         now = time.time()
         if rt["atest_req"]:  # test d'alerte demande dans webadmin
-            rt["atest_req"] = False; ATEST["until"] = now + ATEST_SEC; ATEST["key"] = None; play_alert()
+            rt["atest_req"] = False; ATEST["until"] = now + ATEST_SEC; ATEST["key"] = None
         testing = now < ATEST["until"]
         with lock:
             items = [(k, dict(s), details.get(k)) for k, s in states.items()]
@@ -1186,11 +1186,13 @@ def main_headless():
             vis.append((k, s, d, x, y))
             dk = dist_of[k] = math.hypot(x - hx, y - hy) * MPP / 1000.0
             was = k in zone_ids
-            if ALERT_ON and (dk < ALERT_KM or (was and dk < ALERT_KM * 1.1)) and in_alert_alt(s["alt"], was):
+            # sources en erreur : les avions restent figes sur le plan ; sans position recente, ils ne comptent plus dans la zone (une automatisation attend le retour a 0)
+            if ALERT_ON and now - s["t"] <= STALE + 10 and (dk < ALERT_KM or (was and dk < ALERT_KM * 1.1)) and in_alert_alt(s["alt"], was):
                 zone_now.add(k)
         if zone_now - zone_ids:
             history_alert(zone_now - zone_ids)
-            play_alert()
+        if len(zone_now) != len(zone_ids):
+            pub_t = 0.0  # publie tout de suite : webadmin l'envoie en MQTT dans la seconde
         zone_ids = zone_now
         shown = set(zone_ids)
         if testing and vis:

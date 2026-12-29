@@ -25,11 +25,10 @@ HIDDEN_CATS = {"server", "paths", "update", "schedule"}
 HIDDEN = {("display", "fullscreen"), ("display", "fps"), ("display", "show_trail"), ("label", "scale"), ("panel", "show"),
           ("webscreen", "width"), ("webscreen", "height"), ("webscreen", "alert_when_asleep"),
           ("alert", "sound_on_start"), ("alert", "simulate_on_start"), ("alert", "simulate_seconds"),
-          ("alert", "volume")}  # le curseur de volume immediat est dans la meme page
+          ("alert", "sound"), ("alert", "volume")}  # aucun son : l'alerte est visuelle, et publiee en MQTT pour les automatisations
 
 # Textes de webadmin qui parlent du Raspberry Pi ou de l'ecran branche dessus -> leur version Home Assistant (traduite ensuite comme les autres)
 TEXTS = {
-    "Interrupteur général. La coupure temporaire se fait dans Pilotage.": "Interrupteur général. La coupure immédiate se fait en haut de cette page.",
     "Raspberry Pi injoignable": "Flight display injoignable",
     "Redémarrage du Pi ou coupure du réseau ? La page se reconnecte toute seule et revient là où vous étiez.":
         "Mise à jour, redémarrage de l'application ou coupure du réseau ? La page se reconnecte toute seule et revient là où vous étiez.",
@@ -47,7 +46,7 @@ TEXTS = {
     "Adresse du serveur MQTT.": "Adresse du serveur MQTT : core-mosquitto pour l'application Mosquitto broker de Home Assistant.",
     "Test lancé : 10 secondes sur l'écran et l'écran web": "Test lancé : 10 secondes sur le plan",
     "Simule une alerte pendant 10 secondes (son et clignotement) avec l'avion le plus proche du centre, sur l'écran et sur l'écran web, avec un bandeau « Test alerte de proximité ». Les réglages en attente d'enregistrement ne sont pas pris en compte.":
-        "Simule une alerte pendant 10 secondes (son et clignotement) avec l'avion le plus proche du centre, avec un bandeau « Test alerte de proximité ». Les réglages en attente d'enregistrement ne sont pas pris en compte.",
+        "Simule une alerte pendant 10 secondes (clignotement) avec l'avion le plus proche du centre, avec un bandeau « Test alerte de proximité ». Les entités MQTT ne changent pas pendant ce test. Les réglages en attente d'enregistrement ne sont pas pris en compte.",
     "Pas d'image : le programme d'affichage est arrêté ou l'écran est en veille.": "Pas d'image : le programme démarre ou est arrêté.",
     "Espace disque du Raspberry Pi et photos de JetPhotos conservées dans le cache. Sans nettoyage automatique, le programme supprime lui-même les photos de plus de 3 jours à son démarrage ; avec le nettoyage automatique, seules les plus anciennes sont supprimées quand le quota est dépassé. Une photo effacée est retéléchargée quand elle est de nouveau nécessaire.":
         "Espace disque de Home Assistant et photos de JetPhotos conservées dans le cache. Sans nettoyage automatique, le programme supprime lui-même les photos de plus de 3 jours à son démarrage ; avec le nettoyage automatique, seules les plus anciennes sont supprimées quand le quota est dépassé. Une photo effacée est retéléchargée quand elle est de nouveau nécessaire.",
@@ -57,7 +56,9 @@ TEXTS = {
         "Au moins 1, sans limite haute. Par défaut 1000. Plus l'historique est long, plus la page « Avions vus » est lente à charger. Les avions les plus anciens sont supprimés quand la limite est dépassée.",
     "Langue de webadmin (immédiat) et du texte affiché à l'écran par le programme (le programme d'affichage est relancé à l'enregistrement). Pour ajouter une langue, déposez un fichier dans le dossier lang (voir la documentation).":
         "Langue de l'administration (immédiat) et du plan (le programme est relancé à l'enregistrement).",
-    "Coupé : icône de haut-parleur barré à l'écran": "Coupé : icône de haut-parleur barré sur le plan",
+    "La sauvegarde contient config.ini (réglages, avec ou sans les secrets), la liste des types d'avion, l'état du son et la carte déjà construite (background.png et map_meta.json). Les photos ne sont pas incluses.":
+        "La sauvegarde contient config.ini (réglages, avec ou sans les secrets), la liste des types d'avion et la carte déjà construite (background.png et map_meta.json). Les photos ne sont pas incluses.",
+    "Détails des avions, état du son, mise à jour.": "Détails des avions, état du programme."
 }
 
 
