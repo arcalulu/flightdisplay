@@ -4,6 +4,8 @@
 
 Real-time display of the aircraft flying around your home on a Raspberry Pi Zero: vector map, photo cards, proximity alert (sound, red tint), a list of aircraft on the ground, and a web administration interface (webadmin) that lets you set everything up from a phone or a computer: settings, map, logs, sound, screen sleep, software updates, language, MQTT and Home Assistant. The interface and the screen are available in French and in English.
 
+Flight display is also available as a **Home Assistant app**, without a Raspberry Pi or a dedicated screen: its installation is described in 11.4, and sections 0 to 7 do not apply to it.
+
 This documentation covers the one-command automatic installation, the complete manual installation from a blank SD card, all the necessary system changes, then the reference of every option of the software (`config.ini`), of webadmin (interface settings, API) and of MQTT.
 
 ## Contents
@@ -1487,6 +1489,16 @@ The volume and the sound remain adjustable during the screen sleep: the values w
 ### 11.4 Home Assistant app (without a Raspberry Pi)
 
 Flight display can also run entirely inside Home Assistant, as an app (formerly "add-on"), without a Raspberry Pi or a dedicated screen. It requires an installation with the Supervisor (Home Assistant OS), on a 64-bit processor (`amd64` or `aarch64`).
+
+**Installing the app**
+
+1. In Home Assistant, open **Settings**, **Apps**, then **Install app**.
+2. ⋮ menu at the top right, **Repositories**: add `https://github.com/arcalulu/flightdisplay`. This [direct link](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Farcalulu%2Fflightdisplay) offers to add it straight away.
+3. Choose **Flight display** in the list (reload the page if the app is not there yet), then **Install**. Home Assistant prepares the app itself: allow a few minutes.
+4. Start the app and turn on **Show in sidebar**.
+5. Open "Flight display" in the sidebar: a sample map (Bordeaux-Merignac airport) appears. Move the mouse, click the gear, then in "Map and position" enter your position and your CARTO API key, and rebuild the map.
+
+**How it works**
 
 | Item | How it works |
 |---|---|

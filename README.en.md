@@ -2,7 +2,7 @@
 
 [🇫🇷 Français](README.md) · 🇬🇧 **English**
 
-Flight display turns a Raspberry Pi and a screen into a **display board of the aircraft flying around your home**, in real time: a map of your neighborhood, the aircraft moving across it, and, for each one, its photo, airline, model, route, altitude and speed. When an aircraft comes close to your home, within a distance and below an altitude that you choose, an audible alert sounds and the screen focuses on that aircraft: you can follow it on the screen, or step outside and look up at the sky to spot it.
+Flight display turns a Raspberry Pi and a screen, or your **Home Assistant**, into a **display board of the aircraft flying around your home**, in real time: a map of your neighborhood, the aircraft moving across it, and, for each one, its photo, airline, model, route, altitude and speed. When an aircraft comes close to your home, within a distance and below an altitude that you choose, an audible alert sounds and the screen focuses on that aircraft: you can follow it on the screen, or step outside and look up at the sky to spot it.
 
 It is meant for aviation enthusiasts, for those who would rather look up at the sky than cover their ears when a plane goes by.
 
@@ -11,6 +11,11 @@ It is made to build a **head-up display**: a screen standing in the living room,
 ![Flight display running: map, aircraft, photo card, distance circles and the list of aircraft on the ground](docs/flightdisplay.png)
 
 *Flight display on screen, around Bordeaux-Merignac airport. The photo credit (© its author, via JetPhotos) and the © OpenStreetMap contributors and © CARTO attributions are shown in the image.*
+
+## Two ways to use it
+
+- **On a Raspberry Pi with a screen**: the stand-alone head-up display described above. See [One-command installation](#one-command-installation).
+- **As a Home Assistant app**, without a Raspberry Pi or a dedicated screen: the map opens in the Home Assistant sidebar, on a computer, tablet or phone. See [Installation in Home Assistant](#installation-in-home-assistant).
 
 ## What you see on the screen
 
@@ -35,14 +40,18 @@ From this page, you can:
 ## And also
 
 - Multilingual: French and English, for the interface and for the screen; other languages can be added with a simple file (`lang` folder).
-- **Home Assistant app**: the same map and administration in the Home Assistant sidebar, without a Raspberry Pi or a dedicated screen ([documentation](docs/FLIGHT_DISPLAY_DOCUMENTATION.en.md), section 11.4).
-- **Home Assistant** integration through MQTT (screen, sound, volume, temperature, aircraft in flight / on the ground / in the alert zone, active alert, frames per second, CPU, memory, disk).
+- **Home Assistant app**: the same map in the sidebar, in full screen if you like, with the page of aircraft seen; only administrators can open the settings. The alert is visual there; for a sound, an automation can use the "Aircraft in the alert zone" entity.
+- **Home Assistant** integration through MQTT, from a Raspberry Pi (screen, sound, volume, temperature, aircraft in flight / on the ground / in the alert zone, active alert, frames per second, CPU, memory, disk).
 
 ## Important notice
 
 This project is not affiliated with Flightradar24 or with any airline. Flight data is obtained with the unofficial [FlightRadarAPI](https://github.com/JeanExtreme002/FlightRadarAPI) library. Flightradar24's terms of use reserve automated access to the official (paid) API and limit the use of the service to personal, non-commercial use. Use this software for personal and educational purposes, at your own risk, and read the [Flightradar24 terms](https://www.flightradar24.com/terms-of-service). Do not use it for flight-safety decisions. The photos belong to their authors (JetPhotos) and are not redistributed by this repository; map data is © OpenStreetMap contributors, base map © CARTO.
 
 ## What you need
+
+**For the Home Assistant app**: a Home Assistant OS installation (the app store is required) on a 64-bit processor (`amd64` or `aarch64`), an Internet connection and a CARTO API key.
+
+**For a Raspberry Pi**:
 
 - **Any Raspberry Pi**: Zero W, Zero 2 W, 3, 4, 5 or Compute Module. The Zero W is the cheapest; from the Pi 3 on, the display is smoother and the map builds much faster, but the settings do not change.
 - A microSD card of 16 GB or more, and an HDMI screen. For sound: the screen's speakers, the headphone jack if your model has one, or a USB sound card (the Pi Zero has no jack).
@@ -88,13 +97,25 @@ The installer exists in French and in English (`--lang en`) and can run with no 
 
 Running the same command again later updates the software and keeps your configuration.
 
+## Installation in Home Assistant
+
+1. In Home Assistant, open **Settings**, **Apps**, then **Install app**.
+2. ⋮ menu at the top right, **Repositories**: add `https://github.com/arcalulu/flightdisplay`. This [direct link](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Farcalulu%2Fflightdisplay) offers to add it straight away.
+3. Choose **Flight display** in the list (reload the page if the app is not there yet), then **Install**. Home Assistant prepares the app itself: allow a few minutes.
+4. Start the app and turn on **Show in sidebar**.
+5. Open "Flight display" in the sidebar: a sample map (Bordeaux-Merignac airport) appears. Move the mouse, click the gear, then in "Map and position" enter your position and your CARTO API key, and rebuild the map.
+
+Already have a Raspberry Pi? Its configuration can be brought over with a backup. Details, MQTT and differences with the Raspberry Pi: [documentation](docs/FLIGHT_DISPLAY_DOCUMENTATION.en.md), section 11.4.
+
 ## Documentation
 
 The full guide (manual installation, reference of all settings, webadmin, MQTT, troubleshooting) is in [docs/FLIGHT_DISPLAY_DOCUMENTATION.en.md](docs/FLIGHT_DISPLAY_DOCUMENTATION.en.md). It is also available in French: [documentation française](docs/FLIGHT_DISPLAY_DOCUMENTATION.md).
 
 ## Updating
 
-The easiest way: web interface, **Updates** tab. "Check for updates" queries GitHub, "Update" downloads and installs the new version while showing the progress step by step (if anything goes wrong, the previous version is restored automatically). An "update available" chip appears at the top of the page: hover it and an icon lets you start the update directly.
+**In Home Assistant**: the update is offered like those of the other apps (Settings, Apps, Flight display). Your settings and history are kept.
+
+**On a Raspberry Pi**, the easiest way: web interface, **Updates** tab. "Check for updates" queries GitHub, "Update" downloads and installs the new version while showing the progress step by step (if anything goes wrong, the previous version is restored automatically). An "update available" chip appears at the top of the page: hover it and an icon lets you start the update directly.
 
 Or on the command line:
 

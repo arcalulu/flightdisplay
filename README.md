@@ -2,7 +2,7 @@
 
 🇫🇷 **Français** · [🇬🇧 English](README.en.md)
 
-Flight display transforme un Raspberry Pi et un écran en **tableau d'affichage des avions qui volent autour de chez vous**, en temps réel : une carte de votre quartier, les avions qui s'y déplacent, et, pour chacun, sa photo, sa compagnie, son modèle, son trajet, son altitude et sa vitesse. Quand un avion s'approche de chez vous, à une distance et sous une altitude que vous choisissez, une alerte sonore retentit et l'écran se concentre sur cet avion : vous pouvez le suivre sur l'écran, ou sortir et lever les yeux au ciel pour le trouver.
+Flight display transforme un Raspberry Pi et un écran, ou votre **Home Assistant**, en **tableau d'affichage des avions qui volent autour de chez vous**, en temps réel : une carte de votre quartier, les avions qui s'y déplacent, et, pour chacun, sa photo, sa compagnie, son modèle, son trajet, son altitude et sa vitesse. Quand un avion s'approche de chez vous, à une distance et sous une altitude que vous choisissez, une alerte sonore retentit et l'écran se concentre sur cet avion : vous pouvez le suivre sur l'écran, ou sortir et lever les yeux au ciel pour le trouver.
 
 Il s'adresse aux passionnés d'aviation, à ceux qui préfèrent lever les yeux vers le ciel plutôt que de se boucher les oreilles quand un avion passe.
 
@@ -11,6 +11,11 @@ C'est fait pour réaliser un **écran tête haute** : un écran posé dans le sa
 ![Flight display en fonctionnement : carte, avions, fiche photo, cercles de distance et liste des avions au sol](docs/flightdisplay.png)
 
 *Flight display à l'écran, autour de l'aéroport de Bordeaux-Mérignac. Le crédit de la photo (© son auteur, via JetPhotos) et les attributions © OpenStreetMap contributors et © CARTO sont affichés dans l'image.*
+
+## Deux façons de l'utiliser
+
+- **Sur un Raspberry Pi avec un écran** : l'écran tête haute décrit ci-dessus, autonome. Voir [Installation en une commande](#installation-en-une-commande).
+- **Comme application Home Assistant**, sans Raspberry Pi ni écran dédié : le plan s'ouvre dans la barre latérale de Home Assistant, sur ordinateur, tablette ou téléphone. Voir [Installation dans Home Assistant](#installation-dans-home-assistant).
 
 ## Ce que l'on voit à l'écran
 
@@ -35,14 +40,18 @@ Depuis cette page, vous pouvez :
 ## Et aussi
 
 - Multilingue : français et anglais, pour l'interface comme pour l'écran ; d'autres langues s'ajoutent avec un simple fichier (dossier `lang`).
-- **Application Home Assistant** : le même plan et la même administration dans la barre latérale de Home Assistant, sans Raspberry Pi ni écran dédié ([documentation](docs/FLIGHT_DISPLAY_DOCUMENTATION.md), section 11.4).
-- Intégration **Home Assistant** par MQTT (écran, son, volume, température, avions en vol / au sol / dans la zone d'alerte, alerte en cours, images par seconde, CPU, mémoire, disque).
+- **Application Home Assistant** : le même plan dans la barre latérale, en plein écran si vous voulez, avec la page des avions vus ; seuls les administrateurs accèdent aux réglages. L'alerte y est visuelle ; pour un son, une automatisation peut utiliser l'entité « Avions dans la zone d'alerte ».
+- Intégration **Home Assistant** par MQTT, depuis un Raspberry Pi (écran, son, volume, température, avions en vol / au sol / dans la zone d'alerte, alerte en cours, images par seconde, CPU, mémoire, disque).
 
 ## Avertissement important
 
 Ce projet n'est affilié ni à Flightradar24 ni à aucune compagnie. Les données de vol sont obtenues avec la bibliothèque non officielle [FlightRadarAPI](https://github.com/JeanExtreme002/FlightRadarAPI). Les conditions d'utilisation de Flightradar24 réservent l'accès automatisé à l'API officielle (payante) et limitent l'usage du service à un usage personnel et non commercial. Utilisez ce logiciel à titre personnel et éducatif, à vos propres risques, et consultez les [conditions de Flightradar24](https://www.flightradar24.com/terms-of-service). Ne l'utilisez pas pour des décisions liées à la sécurité des vols. Les photos appartiennent à leurs auteurs (JetPhotos) et ne sont pas redistribuées par ce dépôt ; les données cartographiques sont © OpenStreetMap contributors, fond de carte © CARTO.
 
 ## Ce qu'il vous faut
+
+**Pour l'application Home Assistant** : une installation Home Assistant OS (la boutique d'applications est nécessaire) sur un processeur 64 bits (`amd64` ou `aarch64`), un accès Internet et une clé API CARTO.
+
+**Pour un Raspberry Pi** :
 
 - **N'importe quel Raspberry Pi** : Zero W, Zero 2 W, 3, 4, 5 ou Compute Module. Le Zero W reste le plus économique ; à partir du Pi 3, l'affichage est plus fluide et la carte se construit beaucoup plus vite, mais les réglages ne changent pas.
 - Une carte microSD de 16 Go ou plus, un écran HDMI. Pour le son : haut-parleurs de l'écran, sortie casque si le modèle en a une, ou carte son USB (le Pi Zero n'a pas de prise jack).
@@ -88,13 +97,25 @@ L'installeur existe en français et en anglais (`--lang en`) et peut se lancer s
 
 Relancer la même commande plus tard met à jour le logiciel et conserve votre configuration.
 
+## Installation dans Home Assistant
+
+1. Dans Home Assistant, ouvrez **Paramètres**, **Applications**, puis **Installer une application**.
+2. Menu ⋮ en haut à droite, **Dépôts** : ajoutez `https://github.com/arcalulu/flightdisplay`. Ce [lien direct](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Farcalulu%2Fflightdisplay) propose de l'ajouter directement.
+3. Choisissez **Flight display** dans la liste (rechargez la page si l'application n'y est pas encore), puis **Installer**. Home Assistant prépare l'application lui-même : comptez quelques minutes.
+4. Démarrez l'application et activez **Afficher dans la barre latérale**.
+5. Ouvrez « Flight display » dans la barre latérale : une carte d'exemple (aéroport de Bordeaux-Mérignac) s'affiche. Bougez la souris, cliquez sur l'engrenage, puis dans « Carte et position » indiquez votre position et votre clé API CARTO, et reconstruisez la carte.
+
+Vous avez déjà un Raspberry Pi ? Sa configuration se reprend avec une sauvegarde. Détails, MQTT et différences avec le Raspberry Pi : [documentation](docs/FLIGHT_DISPLAY_DOCUMENTATION.md), section 11.4.
+
 ## Documentation
 
 Le guide complet (installation manuelle, référence de tous les réglages, webadmin, MQTT, dépannage) est dans [docs/FLIGHT_DISPLAY_DOCUMENTATION.md](docs/FLIGHT_DISPLAY_DOCUMENTATION.md). Elle existe aussi en anglais : [English documentation](docs/FLIGHT_DISPLAY_DOCUMENTATION.en.md).
 
 ## Mettre à jour
 
-Le plus simple : interface web, onglet **Mises à jour**. « Vérifier les mises à jour » interroge GitHub, « Mettre à jour » télécharge et installe la nouvelle version en affichant la progression étape par étape (en cas de problème, la version précédente est restaurée automatiquement). Une puce « mise à jour disponible » apparaît en haut de la page : en la survolant, une icône permet de lancer la mise à jour directement.
+**Dans Home Assistant** : la mise à jour est proposée comme celle des autres applications (Paramètres, Applications, Flight display). Vos réglages et votre historique sont conservés.
+
+**Sur un Raspberry Pi**, le plus simple : interface web, onglet **Mises à jour**. « Vérifier les mises à jour » interroge GitHub, « Mettre à jour » télécharge et installe la nouvelle version en affichant la progression étape par étape (en cas de problème, la version précédente est restaurée automatiquement). Une puce « mise à jour disponible » apparaît en haut de la page : en la survolant, une icône permet de lancer la mise à jour directement.
 
 Ou en ligne de commande :
 

@@ -4,6 +4,8 @@
 
 Affichage temps réel des avions autour de chez vous sur un Raspberry Pi Zero : carte vectorielle, fiches photo, alerte de proximité (son, teinte rouge), liste des avions au sol, et une interface web d'administration (webadmin) qui permet de tout régler depuis un téléphone ou un ordinateur : réglages, carte, logs, son, veille d'écran, mises à jour du logiciel, langue, MQTT et Home Assistant. L'interface et l'écran existent en français et en anglais.
 
+Flight display existe aussi comme **application Home Assistant**, sans Raspberry Pi ni écran dédié : son installation est décrite en 11.4, et les sections 0 à 7 ne la concernent pas.
+
 Cette documentation couvre l'installation automatique en une commande, l'installation manuelle complète depuis une carte SD vierge, toutes les modifications système nécessaires, puis la référence de chaque option du logiciel (`config.ini`), de webadmin (réglages de l'interface, API) et de MQTT.
 
 ## Sommaire
@@ -1487,6 +1489,16 @@ Le volume et le son restent réglables pendant la veille de l'écran : les valeu
 ### 11.4 Application Home Assistant (sans Raspberry Pi)
 
 Flight display peut aussi tourner entièrement dans Home Assistant, comme application (anciennement « module complémentaire »), sans Raspberry Pi ni écran dédié. Il faut une installation avec le Superviseur (Home Assistant OS), sur un processeur 64 bits (`amd64` ou `aarch64`).
+
+**Installer l'application**
+
+1. Dans Home Assistant, ouvrez **Paramètres**, **Applications**, puis **Installer une application**.
+2. Menu ⋮ en haut à droite, **Dépôts** : ajoutez `https://github.com/arcalulu/flightdisplay`. Ce [lien direct](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Farcalulu%2Fflightdisplay) propose de l'ajouter directement.
+3. Choisissez **Flight display** dans la liste (rechargez la page si l'application n'y est pas encore), puis **Installer**. Home Assistant prépare l'application lui-même : comptez quelques minutes.
+4. Démarrez l'application et activez **Afficher dans la barre latérale**.
+5. Ouvrez « Flight display » dans la barre latérale : une carte d'exemple (aéroport de Bordeaux-Mérignac) s'affiche. Bougez la souris, cliquez sur l'engrenage, puis dans « Carte et position » indiquez votre position et votre clé API CARTO, et reconstruisez la carte.
+
+**Fonctionnement**
 
 | Élément | Fonctionnement |
 |---|---|
