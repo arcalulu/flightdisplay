@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.23.0
+
+- Nouvelle entité MQTT « Tester l'alerte » (bouton) : lance le test de 10 secondes (teinte rouge et bandeau) depuis un tableau de bord. Les entités « Avions dans la zone d'alerte » et « Alerte en cours » ne changent pas pendant le test.
+- Le test d'alerte affiche la teinte rouge même quand aucun avion n'est sur la carte.
+
 ## 1.22.1
 
 - Réglages, « Carte et position » : la carte OpenStreetMap et la recherche d'adresse fonctionnent de nouveau (« Access blocked » à la place de la carte).

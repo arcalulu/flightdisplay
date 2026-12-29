@@ -16,6 +16,7 @@ except ImportError:
 
 
 HA_SKIP = ("screen", "temperature", "fps", "cpu", "memory", "disk", "sound", "volume")  # application Home Assistant : ni ecran ni son, et le reste est deja connu de Home Assistant
+HA_ONLY = ("alert_test",)  # pas sur un Raspberry Pi : le test y joue aussi le son, et le bouton est dans webadmin
 HA_REMOVED = (("switch", "sound"), ("number", "volume"))  # publiees par les versions 1.20 et 1.21 de l'application : une decouverte vide les supprime
 
 
@@ -130,7 +131,7 @@ class Bridge:
             return
         self.status = "connecte"
         print("MQTT : connecté à", self.host, flush=True)
-        for sub in () if webadmin_ha.HA else ("screen/set", "sound/set", "volume/set"):
+        for sub in ("alert_test/set",) if webadmin_ha.HA else ("screen/set", "sound/set", "volume/set"):
             c.subscribe(self.t(sub), 0)
         c.subscribe(self.prefix + "/status", 0)
         self._announce()
@@ -167,6 +168,8 @@ class Bridge:
                                          "state_class": "measurement", "state_topic": self.t("aircraft_zone/state")}),
             ("binary_sensor", "alert", {"name": i18n.tr("Alerte en cours"), "icon": "mdi:alert-circle", "payload_on": "ON",
                                         "payload_off": "OFF", "state_topic": self.t("alert/state")}),
+            ("button", "alert_test", {"name": i18n.tr("Tester l'alerte"), "icon": "mdi:alarm-light-outline",
+                                      "command_topic": self.t("alert_test/set"), "payload_press": "PRESS"}),
             ("binary_sensor", "program", {"name": i18n.tr("Programme actif"), "device_class": "running", "payload_on": "ON",
                                           "payload_off": "OFF", "state_topic": self.t("program/state")}),
             ("sensor", "fps", {"name": i18n.tr("Images par seconde"), "icon": "mdi:speedometer", "unit_of_measurement": "fps",
@@ -179,7 +182,7 @@ class Bridge:
                                 "state_class": "measurement", "entity_category": "diagnostic", "state_topic": self.t("disk/state")}),
         ]
         for comp, key, cfg in ents:
-            if webadmin_ha.HA and key in HA_SKIP:
+            if key in (HA_SKIP if webadmin_ha.HA else HA_ONLY):
                 continue
             cfg.update(unique_id=f"{self.uid}_{key}", availability_topic=avail, device=dev)
             self._pub(f"{self.prefix}/{comp}/{self.uid}/{key}/config", json.dumps(cfg, ensure_ascii=False))
@@ -257,7 +260,9 @@ class Bridge:
                 if payload == "online":
                     self._announce()
             elif webadmin_ha.HA:
-                return  # aucune commande
+                # un message conserve (retain) par le serveur est renvoye a chaque connexion : il ne doit pas lancer de test
+                if msg.topic == self.t("alert_test/set") and payload == "PRESS" and not msg.retain:
+                    self.api["alert_test"]()
             elif msg.topic == self.t("screen/set"):
                 on = parse_onoff(payload)
                 if on is not None:

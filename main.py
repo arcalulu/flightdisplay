@@ -1227,7 +1227,7 @@ def main_headless():
                 corner = PANEL_ALLOWED[0]
             if scores[corner] > 0:
                 corner = min(PANEL_ALLOWED, key=lambda i: (scores[i], i != corner))
-        scene_publish(now, vis, gnd, shown, cur_key, corner, dist_of, status_text(now, len(on_screen), len(gnd)), ALERT_ON and bool(shown))
+        scene_publish(now, vis, gnd, shown, cur_key, corner, dist_of, status_text(now, len(on_screen), len(gnd)), ALERT_ON and (bool(shown) or testing))
     # arret demande (mise a jour ou redemarrage de l'application) : rien de ce qui a ete vu n'est perdu
     _hs.update(dirty=True, last=0.0); _ts["last"] = 0.0
     with lock:

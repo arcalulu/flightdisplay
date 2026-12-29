@@ -6,7 +6,7 @@
 - **Le plein écran** : bougez la souris sur le plan (ou touchez l'écran), puis cliquez sur l'icône à gauche de l'avion. La même icône ou la touche Échap ramènent à l'affichage normal.
 - **Les avions vus** : bougez la souris sur le plan (ou touchez l'écran), puis cliquez sur l'icône d'avion en haut à droite. Tous les utilisateurs peuvent consulter cette page ; seuls les administrateurs de Home Assistant peuvent classer ou supprimer un avion, ou ajouter une photo.
 - **Les réglages** : l'icône en forme d'engrenage, à côté, réservée aux administrateurs. Le bouton « ‹ Plan » ramène au plan.
-- **L'alerte de proximité** est visuelle (teinte rouge, fiche prioritaire) : l'application ne joue aucun son. Pour en jouer un sur une enceinte, activez MQTT dans les réglages et créez une automatisation sur l'entité « Avions dans la zone d'alerte », publiée même quand personne n'a le plan ouvert.
+- **L'alerte de proximité** est visuelle (teinte rouge, fiche prioritaire) : l'application ne joue aucun son. Pour en jouer un sur une enceinte, activez MQTT dans les réglages et créez une automatisation sur l'entité « Avions dans la zone d'alerte », publiée même quand personne n'a le plan ouvert. L'entité bouton « Tester l'alerte » fait clignoter les plans ouverts pendant 10 secondes, sans déclencher cette automatisation.
 
 ## Première configuration
 

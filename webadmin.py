@@ -1897,7 +1897,7 @@ def now_info():
 UPD = webadmin_ha.Updater() if HA else webadmin_update.Updater(S, svc_state, screen_off, lambda: build["running"], self_restart)
 MQTT = webadmin_mqtt.Bridge(dict(sysinfo=sysinfo, sound_state=sound_state, sound_update=sound_update,
                                  screen_off=screen_off, screen=screen_cmd, live=live_info, disk=disk_info,
-                                 cpu=lambda: cpu["pct"], service_active=lambda: svc_state() == "active"))
+                                 cpu=lambda: cpu["pct"], service_active=lambda: svc_state() == "active", alert_test=lambda: alert_test()))
 
 
 _page_cache = {}
@@ -2240,7 +2240,7 @@ class Handler(BaseHTTPRequestHandler):
                 history_delete(ids)
                 return self.send_json(dict(ok=True))
             if path == "/api/alert/test":
-                runtime_set("alert_test", int(time.time() * 1000))  # le programme d'affichage voit la valeur changer
+                alert_test()
                 return self.send_json(dict(ok=True))
             if path == "/api/webscreen":
                 webscreen_set(bool(body.get("enabled")))
@@ -4929,6 +4929,11 @@ def runtime_set(key, value):
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(d, fh)
         os.replace(tmp, S.RUNTIME)
+
+
+def alert_test():
+    """Test d'alerte de 10 secondes : le programme d'affichage voit la valeur changer."""
+    runtime_set("alert_test", int(time.time() * 1000))
 
 
 def webscreen_set(enabled):
