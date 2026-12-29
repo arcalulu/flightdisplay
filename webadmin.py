@@ -3475,6 +3475,9 @@ const LEAFLET = {
   js: ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g=='],
   css: ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', 'sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw==']
 };
+// OpenStreetMap refuse les demandes qui n'indiquent pas l'adresse du site ; Home Assistant l'interdit par défaut à ses pages (Referrer-Policy: no-referrer).
+// Valeur habituelle des navigateurs : seule l'origine est envoyée (http://adresse:port/), jamais le chemin.
+const OSM_REF = 'strict-origin-when-cross-origin';
 let leafletP = null, mapPick = null;
 function loadLeaflet() {
   if (window.L) return Promise.resolve();
@@ -3577,7 +3580,7 @@ function renderMapPicker(box) {
     const t = q.value.trim(); if (!t) return;
     res.style.display = 'block'; res.textContent = _t('Recherche…');
     try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(t));
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(t), {referrerPolicy: OSM_REF});
       const d = await r.json();
       if (!d.length) { res.textContent = _t('Aucun résultat'); return; }
       res.textContent = d[0].display_name; setPos(parseFloat(d[0].lat), parseFloat(d[0].lon), true);
@@ -3586,7 +3589,7 @@ function renderMapPicker(box) {
   go.onclick = search; q.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); search(); } };
   loadLeaflet().then(() => {
     if (!box.contains(big)) return;
-    const tiles = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'});
+    const tiles = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, referrerPolicy: OSM_REF, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'});
     st.big = L.map(big, {zoomControl: true, worldCopyJump: true}); tiles().addTo(st.big);
     st.pv = L.map(pv, {zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, zoomSnap: 0, attributionControl: true});
     tiles().addTo(st.pv); st.pv.attributionControl.setPrefix('');

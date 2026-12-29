@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.22.1
+
+- Réglages, « Carte et position » : la carte OpenStreetMap et la recherche d'adresse fonctionnent de nouveau (« Access blocked » à la place de la carte).
+
 ## 1.22.0
 
 - Bouton plein écran sur le plan, pour tous les utilisateurs : le plan couvre toute la fenêtre, sans le menu de Home Assistant. Le même bouton ou la touche Échap pour revenir.
